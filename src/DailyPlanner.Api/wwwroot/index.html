@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="description" content="Lokaler Daily Planner: Aufgaben, Gewohnheiten, Schlaf- und Health-Tracking. Persönliches Tagebuch, kein Medizinprodukt.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Daily Planner">
+  <title>Daily Planner</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Daily Planner</h1>
+      <p class="muted small">Lokales Tagebuch – kein Medizinprodukt</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- TAG -->
+    <section id="view-day" class="view">
+      <div class="datebar card">
+        <button type="button" class="icon-btn" id="day-prev" aria-label="Vorheriger Tag">‹</button>
+        <input type="date" id="day-date" aria-label="Datum">
+        <button type="button" class="icon-btn" id="day-next" aria-label="Nächster Tag">›</button>
+        <button type="button" class="btn ghost" id="day-today">Heute</button>
+      </div>
+
+      <section class="card">
+        <h2>Aufgaben</h2>
+        <form id="task-form" class="row">
+          <input type="text" id="task-input" placeholder="Neue Aufgabe" maxlength="200" autocomplete="off" required>
+          <button type="submit" class="btn primary">Hinzufügen</button>
+        </form>
+        <ul id="task-list" class="list"></ul>
+        <p id="task-empty" class="muted small" hidden>Noch keine Aufgaben für diesen Tag.</p>
+      </section>
+
+      <section class="card">
+        <h2>Tages-Boxen</h2>
+        <div id="habit-list" class="habit-grid"></div>
+        <p id="habit-empty" class="muted small" hidden>Noch keine Boxen angelegt.</p>
+        <form id="habit-form" class="row">
+          <input type="text" id="habit-input" placeholder="Neue Box, z. B. Wasser trinken" maxlength="80" autocomplete="off" required>
+          <button type="submit" class="btn ghost">Box anlegen</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Schlaf</h2>
+        <div id="sleep-card"></div>
+      </section>
+
+      <section class="card">
+        <h2>Health</h2>
+        <p class="muted small">Schritte, Wasser, Bewegung – optional Ruhepuls und Gewicht. Leere Felder ändern nichts.</p>
+        <form id="health-form" class="health-form">
+          <label>Schritte
+            <input type="number" id="health-steps" min="0" max="200000" step="1" inputmode="numeric" placeholder="z. B. 8000">
+          </label>
+          <label>Wasser (ml)
+            <span class="water-row">
+              <input type="number" id="health-water" min="0" max="10000" step="50" inputmode="numeric" placeholder="0">
+              <button type="button" class="btn ghost" id="water-plus">+250 ml</button>
+            </span>
+          </label>
+          <label>Bewegung (min)
+            <input type="number" id="health-active" min="0" max="1440" step="1" inputmode="numeric" placeholder="z. B. 30">
+          </label>
+          <label>Ruhepuls (optional)
+            <input type="number" id="health-rhr" min="20" max="250" step="1" inputmode="numeric" placeholder="z. B. 58">
+          </label>
+          <label>Gewicht kg (optional)
+            <input type="number" id="health-weight" min="20" max="400" step="0.1" inputmode="decimal" placeholder="z. B. 74,5">
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn primary">Health speichern</button>
+            <span id="health-note" class="muted small"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Check-in</h2>
+        <form id="checkin-form">
+          <div id="checkin-scales"></div>
+          <label class="block">Notiz / Reflexion
+            <textarea id="checkin-reflection" rows="3" maxlength="2000" placeholder="Wie war der Tag? Was hat geholfen?"></textarea>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn primary">Check-in speichern</button>
+            <span id="checkin-note" class="muted small"></span>
+          </div>
+        </form>
+      </section>
+    </section>
+
+    <!-- WOCHE -->
+    <section id="view-week" class="view" hidden>
+      <div class="datebar card">
+        <button type="button" class="icon-btn" id="week-prev" aria-label="Vorherige Woche">‹</button>
+        <strong id="week-label" class="week-label"></strong>
+        <button type="button" class="icon-btn" id="week-next" aria-label="Nächste Woche">›</button>
+        <button type="button" class="btn ghost" id="week-current">Diese Woche</button>
+      </div>
+      <div id="week-tiles" class="tiles"></div>
+      <section class="card">
+        <h2>Boxen Mo–So</h2>
+        <div class="table-wrap"><table id="habit-matrix" class="matrix"></table></div>
+        <p id="habit-matrix-empty" class="muted small" hidden>Noch keine Boxen angelegt.</p>
+      </section>
+      <section class="card">
+        <h2>Schlaf pro Nacht</h2>
+        <div id="chart-sleep" class="chart"></div>
+      </section>
+      <section class="card">
+        <h2>Schritte &amp; Wasser</h2>
+        <div id="chart-steps" class="chart"></div>
+        <div id="chart-water" class="chart"></div>
+      </section>
+      <section class="card">
+        <h2>Offene Aufgaben</h2>
+        <ul id="week-open-tasks" class="list"></ul>
+        <p id="week-open-empty" class="muted small" hidden>Keine offenen Aufgaben in dieser Woche.</p>
+      </section>
+    </section>
+
+    <!-- MENTAL -->
+    <section id="view-mental" class="view" hidden>
+      <p class="notice">Persönliches Wohlfühl-Tagebuch – kein Medizinprodukt, keine Diagnose und kein Ersatz für ärztlichen Rat.</p>
+      <section class="card">
+        <h2>Schlaf &amp; Stimmung</h2>
+        <div id="trend-card"></div>
+      </section>
+      <section class="card">
+        <h2>Check-in-Verlauf (30 Tage)</h2>
+        <div id="mental-history" class="history"></div>
+      </section>
+    </section>
+
+    <!-- SETUP -->
+    <section id="view-setup" class="view" hidden>
+      <section class="card">
+        <h2>Import &amp; Setup</h2>
+        <p class="muted small">Alle Daten bleiben in der lokalen SQLite-Datei auf deinem PC. Demo-Daten sind frei erfunden. Tracking-Tagebuch, kein Medizinprodukt.</p>
+        <pre class="code" id="sample-json"></pre>
+      </section>
+      <section class="card">
+        <h2>iOS-Kurzbefehl einrichten</h2>
+        <ol class="steps">
+          <li>PC und iPhone im selben WLAN verbinden. API mit gesetztem <code>DAILY_PLANNER_IMPORT_TOKEN</code> und <code>ASPNETCORE_URLS=http://0.0.0.0:5180</code> starten.</li>
+          <li>In der Kurzbefehle-App einen neuen Kurzbefehl anlegen.</li>
+          <li>Aktion „Health-Samples suchen“ (Find Health Samples): Typ Schlafanalyse, Zeitraum letzte Nacht, Werte der Schlafphasen bzw. „Asleep“.</li>
+          <li>Dauer in Minuten bilden (Summe aus Enddatum minus Startdatum) und mit der Aktion „Text“ ein JSON bauen, das wie das Beispiel aussieht (Datum = heutiges Datum).</li>
+          <li>Aktion „Inhalte von URL abrufen“: POST auf <code>http://&lt;PC-IP&gt;:5180/api/sleep/import</code>, Header <code>Content-Type: application/json</code> und <code>X-Import-Token: DEIN_TOKEN</code>, Anfrageinhalt = JSON.</li>
+          <li>Optional im selben JSON <code>steps</code>, <code>activeMinutes</code>, <code>restingHr</code> und <code>weightKg</code> mitsenden. Kurzbefehl testen und z. B. per Automation „Beim Schlaf-Wecken“ starten.</li>
+        </ol>
+        <p class="muted small">Aktionsnamen können je nach iOS-Version leicht abweichen. Beispiel-JSON: <span id="sample-hint"></span></p>
+      </section>
+      <section class="card">
+        <h2>export.xml aus Apple Health</h2>
+        <p class="muted small">Die Datei kann sehr groß sein (Apple-Export oft weit über 8 MB; Upload-Limit standardmäßig 8 MB). Gelesen werden nur Schlaf-Records (<code>SleepAnalysis</code>) sowie <code>StepCount</code> (Summe pro Tag) und <code>RestingHeartRate</code> (Durchschnitt pro Tag). Alle anderen Records werden ignoriert.</p>
+        <form id="xml-form" class="xml-form">
+          <input type="file" id="xml-file" accept=".xml,application/xml,text/xml" required>
+          <label>Import-Token
+            <input type="password" id="xml-token" autocomplete="off" placeholder="DAILY_PLANNER_IMPORT_TOKEN">
+          </label>
+          <button type="submit" class="btn primary">Hochladen</button>
+        </form>
+        <pre id="xml-result" class="code" hidden></pre>
+      </section>
+      <section class="card">
+        <h2>Schlaf manuell eintragen</h2>
+        <form id="sleep-manual-form" class="sleep-manual">
+          <label>Datum <input type="date" id="sleep-date" required></label>
+          <label>Stunden <input type="number" id="sleep-hours" min="0" max="24" step="1" value="7"></label>
+          <label>Minuten <input type="number" id="sleep-minutes" min="0" max="59" step="5" value="30"></label>
+          <button type="submit" class="btn primary">Schlaf speichern</button>
+        </form>
+        <p id="sleep-manual-note" class="muted small"></p>
+      </section>
+      <section class="card">
+        <h2>Daten exportieren</h2>
+        <p class="muted small">Lädt alle Aufgaben, Boxen, Schlaf-, Health- und Check-in-Daten als JSON-Datei herunter.</p>
+        <a class="btn primary" href="/api/export" download>JSON herunterladen</a>
+      </section>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Bereiche">
+    <button type="button" data-tab="day" id="tab-day" class="active">Tag</button>
+    <button type="button" data-tab="week" id="tab-week">Woche</button>
+    <button type="button" data-tab="mental" id="tab-mental">Mental</button>
+    <button type="button" data-tab="setup" id="tab-setup">Import</button>
+  </nav>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

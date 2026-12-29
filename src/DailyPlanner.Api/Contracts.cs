@@ -1,0 +1,11 @@
+namespace DailyPlanner.Api;
+
+public sealed record TaskCreateRequest(string? Date, string? Title);
+public sealed record TaskPatchRequest(bool? Done);
+public sealed record HabitCreateRequest(string? Name);
+public sealed record HabitLogRequest(string? Date, bool? Done);
+public sealed record CheckinRequest(int? Mood, int? Energy, int? Stress, string? Reflection);
+public sealed record HealthManualRequest(int? Steps, int? WaterMl, int? ActiveMinutes, int? RestingHr, double? WeightKg);
+public sealed record SleepManualRequest(string? Date, int? DurationMinutes, int? AwakeMinutes, int? CoreMinutes, int? RemMinutes, int? DeepMinutes);
+public sealed record SleepImportRequest(string? Date, int? DurationMinutes, int? AwakeMinutes, int? CoreMinutes, int? RemMinutes, int? DeepMinutes, string? Source, int? Steps, int? WaterMl, int? ActiveMinutes, int? RestingHr, double? WeightKg);
+public sealed record HealthImportRequest(string? Date, int? Steps, int? WaterMl, int? ActiveMinutes, int? RestingHr, double? WeightKg, string? Source);

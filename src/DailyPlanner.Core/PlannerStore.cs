@@ -1,0 +1,633 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+
+namespace DailyPlanner.Core;
+
+public sealed class PlannerStore
+{
+    private readonly string _connectionString;
+    private readonly Func<DateTimeOffset> _clock;
+
+    public PlannerStore(string dbPath, Func<DateTimeOffset>? clock = null)
+    {
+        var fullPath = Path.GetFullPath(dbPath);
+        var directory = Path.GetDirectoryName(fullPath);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        _connectionString = new SqliteConnectionStringBuilder { DataSource = fullPath, ForeignKeys = true }.ToString();
+        _clock = clock ?? (() => DateTimeOffset.UtcNow);
+        Initialize();
+    }
+
+    private string Now() => _clock().UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+    private static string Iso(DateOnly date) => ImportRules.FormatDate(date);
+
+    private SqliteConnection Open()
+    {
+        var connection = new SqliteConnection(_connectionString);
+        connection.Open();
+        return connection;
+    }
+
+    private void Initialize()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE IF NOT EXISTS tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                title TEXT NOT NULL,
+                done INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_tasks_date ON tasks(date);
+
+            CREATE TABLE IF NOT EXISTS habits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS habit_logs (
+                habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+                date TEXT NOT NULL,
+                PRIMARY KEY (habit_id, date)
+            );
+            CREATE INDEX IF NOT EXISTS ix_habit_logs_date ON habit_logs(date);
+
+            CREATE TABLE IF NOT EXISTS sleep_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                duration_minutes INTEGER NOT NULL,
+                awake_minutes INTEGER,
+                core_minutes INTEGER,
+                rem_minutes INTEGER,
+                deep_minutes INTEGER,
+                source TEXT NOT NULL,
+                imported_at TEXT NOT NULL,
+                UNIQUE(date, source)
+            );
+            CREATE INDEX IF NOT EXISTS ix_sleep_logs_date ON sleep_logs(date);
+
+            CREATE TABLE IF NOT EXISTS health_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                steps INTEGER,
+                water_ml INTEGER,
+                active_minutes INTEGER,
+                resting_hr INTEGER,
+                weight_kg REAL,
+                source TEXT NOT NULL,
+                imported_at TEXT NOT NULL,
+                UNIQUE(date, source)
+            );
+            CREATE INDEX IF NOT EXISTS ix_health_logs_date ON health_logs(date);
+
+            CREATE TABLE IF NOT EXISTS checkins (
+                date TEXT PRIMARY KEY,
+                mood INTEGER NOT NULL,
+                energy INTEGER NOT NULL,
+                stress INTEGER NOT NULL,
+                reflection TEXT,
+                updated_at TEXT NOT NULL
+            );
+            """;
+        command.ExecuteNonQuery();
+    }
+
+    // ---------- Aufgaben ----------
+
+    private static List<DayTask> ReadTasks(SqliteConnection connection, string where, Action<SqliteCommand>? bind)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, date, title, done FROM tasks " + where + " ORDER BY date, id";
+        bind?.Invoke(command);
+        using var reader = command.ExecuteReader();
+        var tasks = new List<DayTask>();
+        while (reader.Read())
+            tasks.Add(new DayTask(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3) != 0));
+        return tasks;
+    }
+
+    public IReadOnlyList<DayTask> GetTasks(DateOnly date)
+    {
+        using var connection = Open();
+        return ReadTasks(connection, "WHERE date = @date", command => command.Parameters.AddWithValue("@date", Iso(date)));
+    }
+
+    public IReadOnlyList<DayTask> GetTasksBetween(DateOnly from, DateOnly to)
+    {
+        using var connection = Open();
+        return ReadTasks(connection, "WHERE date BETWEEN @from AND @to", command =>
+        {
+            command.Parameters.AddWithValue("@from", Iso(from));
+            command.Parameters.AddWithValue("@to", Iso(to));
+        });
+    }
+
+    public DayTask AddTask(DateOnly date, string title)
+    {
+        var text = title.Trim();
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO tasks(date, title, done, created_at) VALUES (@date, @title, 0, @now) RETURNING id";
+        command.Parameters.AddWithValue("@date", Iso(date));
+        command.Parameters.AddWithValue("@title", text);
+        command.Parameters.AddWithValue("@now", Now());
+        var id = (long)(command.ExecuteScalar() ?? 0L);
+        return new DayTask(id, Iso(date), text, false);
+    }
+
+    public DayTask? SetTaskDone(long id, bool done)
+    {
+        using var connection = Open();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE tasks SET done = @done WHERE id = @id";
+            command.Parameters.AddWithValue("@done", done ? 1 : 0);
+            command.Parameters.AddWithValue("@id", id);
+            if (command.ExecuteNonQuery() == 0) return null;
+        }
+
+        using var select = connection.CreateCommand();
+        select.CommandText = "SELECT id, date, title, done FROM tasks WHERE id = @id";
+        select.Parameters.AddWithValue("@id", id);
+        using var reader = select.ExecuteReader();
+        return reader.Read() ? new DayTask(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3) != 0) : null;
+    }
+
+    public bool DeleteTask(long id)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM tasks WHERE id = @id";
+        command.Parameters.AddWithValue("@id", id);
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    // ---------- Gewohnheiten ----------
+
+    private static Habit ReadHabit(SqliteDataReader reader) => new(reader.GetInt64(0), reader.GetString(1));
+
+    public IReadOnlyList<Habit> GetHabits()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, name FROM habits ORDER BY id";
+        using var reader = command.ExecuteReader();
+        var habits = new List<Habit>();
+        while (reader.Read()) habits.Add(ReadHabit(reader));
+        return habits;
+    }
+
+    public Habit AddHabit(string name)
+    {
+        var text = name.Trim();
+        using var connection = Open();
+        using (var check = connection.CreateCommand())
+        {
+            check.CommandText = "SELECT 1 FROM habits WHERE name = @name";
+            check.Parameters.AddWithValue("@name", text);
+            if (check.ExecuteScalar() is not null) throw new InvalidOperationException("Diese Box gibt es bereits.");
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO habits(name, created_at) VALUES (@name, @now) RETURNING id";
+        command.Parameters.AddWithValue("@name", text);
+        command.Parameters.AddWithValue("@now", Now());
+        var id = (long)(command.ExecuteScalar() ?? 0L);
+        return new Habit(id, text);
+    }
+
+    public bool DeleteHabit(long id)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM habits WHERE id = @id";
+        command.Parameters.AddWithValue("@id", id);
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    public IReadOnlyList<HabitDay> GetHabitDays(DateOnly date)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT h.id, h.name, EXISTS(SELECT 1 FROM habit_logs l WHERE l.habit_id = h.id AND l.date = @date)
+            FROM habits h ORDER BY h.id
+            """;
+        command.Parameters.AddWithValue("@date", Iso(date));
+        using var reader = command.ExecuteReader();
+        var result = new List<HabitDay>();
+        while (reader.Read()) result.Add(new HabitDay(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2) != 0));
+        return result;
+    }
+
+    public bool SetHabitLog(long habitId, DateOnly date, bool done)
+    {
+        using var connection = Open();
+        using (var exists = connection.CreateCommand())
+        {
+            exists.CommandText = "SELECT 1 FROM habits WHERE id = @id";
+            exists.Parameters.AddWithValue("@id", habitId);
+            if (exists.ExecuteScalar() is null) return false;
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = done
+            ? "INSERT OR IGNORE INTO habit_logs(habit_id, date) VALUES (@id, @date)"
+            : "DELETE FROM habit_logs WHERE habit_id = @id AND date = @date";
+        command.Parameters.AddWithValue("@id", habitId);
+        command.Parameters.AddWithValue("@date", Iso(date));
+        command.ExecuteNonQuery();
+        return true;
+    }
+
+    public IReadOnlyDictionary<long, HashSet<DateOnly>> GetAllHabitLogDates()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT habit_id, date FROM habit_logs";
+        using var reader = command.ExecuteReader();
+        var result = new Dictionary<long, HashSet<DateOnly>>();
+        while (reader.Read())
+        {
+            var habitId = reader.GetInt64(0);
+            if (!result.TryGetValue(habitId, out var dates))
+            {
+                dates = new HashSet<DateOnly>();
+                result[habitId] = dates;
+            }
+
+            if (ImportRules.TryParseDate(reader.GetString(1), out var date)) dates.Add(date);
+        }
+
+        return result;
+    }
+
+    // ---------- Schlaf ----------
+
+    private static SleepLog ReadSleepLog(SqliteDataReader reader) => new(
+        reader.GetString(0),
+        reader.GetInt32(1),
+        reader.IsDBNull(2) ? null : reader.GetInt32(2),
+        reader.IsDBNull(3) ? null : reader.GetInt32(3),
+        reader.IsDBNull(4) ? null : reader.GetInt32(4),
+        reader.IsDBNull(5) ? null : reader.GetInt32(5),
+        reader.GetString(6),
+        reader.GetString(7));
+
+    private static List<SleepLog> ReadSleepLogs(SqliteConnection connection, string where, Action<SqliteCommand>? bind)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT date, duration_minutes, awake_minutes, core_minutes, rem_minutes, deep_minutes, source, imported_at FROM sleep_logs " + where + " ORDER BY date, imported_at";
+        bind?.Invoke(command);
+        using var reader = command.ExecuteReader();
+        var logs = new List<SleepLog>();
+        while (reader.Read()) logs.Add(ReadSleepLog(reader));
+        return logs;
+    }
+
+    public SleepUpsert UpsertSleep(ValidatedSleep sleep)
+    {
+        var now = Now();
+        using var connection = Open();
+        bool updated;
+        using (var check = connection.CreateCommand())
+        {
+            check.CommandText = "SELECT 1 FROM sleep_logs WHERE date = @date AND source = @source";
+            check.Parameters.AddWithValue("@date", sleep.Date);
+            check.Parameters.AddWithValue("@source", sleep.Source);
+            updated = check.ExecuteScalar() is not null;
+        }
+
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO sleep_logs(date, duration_minutes, awake_minutes, core_minutes, rem_minutes, deep_minutes, source, imported_at)
+                VALUES (@date, @duration, @awake, @core, @rem, @deep, @source, @now)
+                ON CONFLICT(date, source) DO UPDATE SET
+                    duration_minutes = excluded.duration_minutes,
+                    awake_minutes = excluded.awake_minutes,
+                    core_minutes = excluded.core_minutes,
+                    rem_minutes = excluded.rem_minutes,
+                    deep_minutes = excluded.deep_minutes,
+                    imported_at = excluded.imported_at
+                """;
+            command.Parameters.AddWithValue("@date", sleep.Date);
+            command.Parameters.AddWithValue("@duration", sleep.DurationMinutes);
+            command.Parameters.AddWithValue("@awake", (object?)sleep.AwakeMinutes ?? DBNull.Value);
+            command.Parameters.AddWithValue("@core", (object?)sleep.CoreMinutes ?? DBNull.Value);
+            command.Parameters.AddWithValue("@rem", (object?)sleep.RemMinutes ?? DBNull.Value);
+            command.Parameters.AddWithValue("@deep", (object?)sleep.DeepMinutes ?? DBNull.Value);
+            command.Parameters.AddWithValue("@source", sleep.Source);
+            command.Parameters.AddWithValue("@now", now);
+            command.ExecuteNonQuery();
+        }
+
+        return new SleepUpsert(new SleepLog(sleep.Date, sleep.DurationMinutes, sleep.AwakeMinutes, sleep.CoreMinutes, sleep.RemMinutes, sleep.DeepMinutes, sleep.Source, now), updated);
+    }
+
+    public IReadOnlyList<SleepLog> GetSleepLogs(DateOnly date)
+    {
+        using var connection = Open();
+        return ReadSleepLogs(connection, "WHERE date = @date", command => command.Parameters.AddWithValue("@date", Iso(date)));
+    }
+
+    public IReadOnlyList<SleepLog> GetSleepLogsBetween(DateOnly from, DateOnly to)
+    {
+        using var connection = Open();
+        return ReadSleepLogs(connection, "WHERE date BETWEEN @from AND @to", command =>
+        {
+            command.Parameters.AddWithValue("@from", Iso(from));
+            command.Parameters.AddWithValue("@to", Iso(to));
+        });
+    }
+
+    // ---------- Health ----------
+
+    private static HealthLog ReadHealthLog(SqliteDataReader reader) => new(
+        reader.GetString(0),
+        reader.IsDBNull(1) ? null : reader.GetInt32(1),
+        reader.IsDBNull(2) ? null : reader.GetInt32(2),
+        reader.IsDBNull(3) ? null : reader.GetInt32(3),
+        reader.IsDBNull(4) ? null : reader.GetInt32(4),
+        reader.IsDBNull(5) ? null : reader.GetDouble(5),
+        reader.GetString(6),
+        reader.GetString(7));
+
+    private static List<HealthLog> ReadHealthLogs(SqliteConnection connection, string where, Action<SqliteCommand>? bind)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT date, steps, water_ml, active_minutes, resting_hr, weight_kg, source, imported_at FROM health_logs " + where + " ORDER BY date, imported_at";
+        bind?.Invoke(command);
+        using var reader = command.ExecuteReader();
+        var logs = new List<HealthLog>();
+        while (reader.Read()) logs.Add(ReadHealthLog(reader));
+        return logs;
+    }
+
+    public HealthUpsert UpsertHealth(ValidatedHealth health)
+    {
+        var now = Now();
+        var weight = health.WeightKg is double value ? Math.Round(value, 1, MidpointRounding.AwayFromZero) : (double?)null;
+        using var connection = Open();
+        bool updated;
+        using (var check = connection.CreateCommand())
+        {
+            check.CommandText = "SELECT 1 FROM health_logs WHERE date = @date AND source = @source";
+            check.Parameters.AddWithValue("@date", health.Date);
+            check.Parameters.AddWithValue("@source", health.Source);
+            updated = check.ExecuteScalar() is not null;
+        }
+
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO health_logs(date, steps, water_ml, active_minutes, resting_hr, weight_kg, source, imported_at)
+                VALUES (@date, @steps, @water, @active, @rhr, @weight, @source, @now)
+                ON CONFLICT(date, source) DO UPDATE SET
+                    steps = excluded.steps,
+                    water_ml = excluded.water_ml,
+                    active_minutes = excluded.active_minutes,
+                    resting_hr = excluded.resting_hr,
+                    weight_kg = excluded.weight_kg,
+                    imported_at = excluded.imported_at
+                """;
+            command.Parameters.AddWithValue("@date", health.Date);
+            command.Parameters.AddWithValue("@steps", (object?)health.Steps ?? DBNull.Value);
+            command.Parameters.AddWithValue("@water", (object?)health.WaterMl ?? DBNull.Value);
+            command.Parameters.AddWithValue("@active", (object?)health.ActiveMinutes ?? DBNull.Value);
+            command.Parameters.AddWithValue("@rhr", (object?)health.RestingHr ?? DBNull.Value);
+            command.Parameters.AddWithValue("@weight", (object?)weight ?? DBNull.Value);
+            command.Parameters.AddWithValue("@source", health.Source);
+            command.Parameters.AddWithValue("@now", now);
+            command.ExecuteNonQuery();
+        }
+
+        return new HealthUpsert(new HealthLog(health.Date, health.Steps, health.WaterMl, health.ActiveMinutes, health.RestingHr, weight, health.Source, now), updated);
+    }
+
+    /// <summary>Manuelle Eingaben werden in die Quelle "manual" gemischt; nicht übergebene Felder bleiben erhalten.</summary>
+    public void MergeManualHealth(DateOnly date, int? steps, int? waterMl, int? activeMinutes, int? restingHr, double? weightKg)
+    {
+        var weight = weightKg is double value ? Math.Round(value, 1, MidpointRounding.AwayFromZero) : (double?)null;
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO health_logs(date, steps, water_ml, active_minutes, resting_hr, weight_kg, source, imported_at)
+            VALUES (@date, @steps, @water, @active, @rhr, @weight, 'manual', @now)
+            ON CONFLICT(date, source) DO UPDATE SET
+                steps = COALESCE(excluded.steps, steps),
+                water_ml = COALESCE(excluded.water_ml, water_ml),
+                active_minutes = COALESCE(excluded.active_minutes, active_minutes),
+                resting_hr = COALESCE(excluded.resting_hr, resting_hr),
+                weight_kg = COALESCE(excluded.weight_kg, weight_kg),
+                imported_at = excluded.imported_at
+            """;
+        command.Parameters.AddWithValue("@date", Iso(date));
+        command.Parameters.AddWithValue("@steps", (object?)steps ?? DBNull.Value);
+        command.Parameters.AddWithValue("@water", (object?)waterMl ?? DBNull.Value);
+        command.Parameters.AddWithValue("@active", (object?)activeMinutes ?? DBNull.Value);
+        command.Parameters.AddWithValue("@rhr", (object?)restingHr ?? DBNull.Value);
+        command.Parameters.AddWithValue("@weight", (object?)weight ?? DBNull.Value);
+        command.Parameters.AddWithValue("@now", Now());
+        command.ExecuteNonQuery();
+    }
+
+    public IReadOnlyList<HealthLog> GetHealthLogs(DateOnly date)
+    {
+        using var connection = Open();
+        return ReadHealthLogs(connection, "WHERE date = @date", command => command.Parameters.AddWithValue("@date", Iso(date)));
+    }
+
+    public IReadOnlyList<HealthLog> GetHealthLogsBetween(DateOnly from, DateOnly to)
+    {
+        using var connection = Open();
+        return ReadHealthLogs(connection, "WHERE date BETWEEN @from AND @to", command =>
+        {
+            command.Parameters.AddWithValue("@from", Iso(from));
+            command.Parameters.AddWithValue("@to", Iso(to));
+        });
+    }
+
+    public HealthDay GetEffectiveHealth(DateOnly date) => PlannerStats.EffectiveHealth(date, GetHealthLogs(date));
+
+    // ---------- Check-ins ----------
+
+    private static List<Checkin> ReadCheckins(SqliteConnection connection, string where, Action<SqliteCommand>? bind)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT date, mood, energy, stress, reflection, updated_at FROM checkins " + where + " ORDER BY date";
+        bind?.Invoke(command);
+        using var reader = command.ExecuteReader();
+        var checkins = new List<Checkin>();
+        while (reader.Read())
+            checkins.Add(new Checkin(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3), reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5)));
+        return checkins;
+    }
+
+    public Checkin SaveCheckin(DateOnly date, int mood, int energy, int stress, string? reflection)
+    {
+        var text = string.IsNullOrWhiteSpace(reflection) ? null : reflection.Trim();
+        var now = Now();
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO checkins(date, mood, energy, stress, reflection, updated_at)
+            VALUES (@date, @mood, @energy, @stress, @reflection, @now)
+            ON CONFLICT(date) DO UPDATE SET
+                mood = excluded.mood,
+                energy = excluded.energy,
+                stress = excluded.stress,
+                reflection = excluded.reflection,
+                updated_at = excluded.updated_at
+            """;
+        command.Parameters.AddWithValue("@date", Iso(date));
+        command.Parameters.AddWithValue("@mood", mood);
+        command.Parameters.AddWithValue("@energy", energy);
+        command.Parameters.AddWithValue("@stress", stress);
+        command.Parameters.AddWithValue("@reflection", (object?)text ?? DBNull.Value);
+        command.Parameters.AddWithValue("@now", now);
+        command.ExecuteNonQuery();
+        return new Checkin(Iso(date), mood, energy, stress, text, now);
+    }
+
+    public Checkin? GetCheckin(DateOnly date)
+    {
+        using var connection = Open();
+        return ReadCheckins(connection, "WHERE date = @date", command => command.Parameters.AddWithValue("@date", Iso(date))).FirstOrDefault();
+    }
+
+    public IReadOnlyList<Checkin> GetCheckinsBetween(DateOnly from, DateOnly to)
+    {
+        using var connection = Open();
+        return ReadCheckins(connection, "WHERE date BETWEEN @from AND @to", command =>
+        {
+            command.Parameters.AddWithValue("@from", Iso(from));
+            command.Parameters.AddWithValue("@to", Iso(to));
+        });
+    }
+
+    // ---------- Zusammengesetzte Sichten ----------
+
+    public DayView GetDay(DateOnly date)
+    {
+        var sleepLogs = GetSleepLogs(date);
+        return new DayView(Iso(date), GetTasks(date), GetHabitDays(date), PlannerStats.PrimarySleep(sleepLogs), GetEffectiveHealth(date), GetCheckin(date));
+    }
+
+    public MentalReport GetMental(DateOnly to, int days)
+    {
+        var from = to.AddDays(-(days - 1));
+        var checkins = GetCheckinsBetween(from, to);
+        var sleepByDate = GetSleepLogsBetween(from, to).GroupBy(log => log.Date).ToDictionary(group => group.Key, group => group.ToList());
+        var entries = checkins.Select(checkin => new MentalEntry(
+            checkin.Date,
+            checkin.Mood,
+            checkin.Energy,
+            checkin.Stress,
+            checkin.Reflection,
+            sleepByDate.TryGetValue(checkin.Date, out var logs) ? PlannerStats.PrimarySleep(logs)?.DurationMinutes : null)).ToList();
+        return new MentalReport(Iso(from), Iso(to), entries, PlannerStats.BuildTrend(entries));
+    }
+
+    public WeekView GetWeek(DateOnly anyDateInWeek, DateOnly today)
+    {
+        var start = PlannerStats.StartOfWeek(anyDateInWeek);
+        var end = start.AddDays(6);
+        return PlannerStats.BuildWeek(
+            start,
+            today,
+            GetTasksBetween(start, end),
+            GetHabits(),
+            GetAllHabitLogDates(),
+            GetSleepLogsBetween(start, end),
+            GetHealthLogsBetween(start, end),
+            GetCheckinsBetween(start, end));
+    }
+
+    public PlannerExport Export()
+    {
+        using var connection = Open();
+        return new PlannerExport(
+            "daily-planner",
+            "1.0",
+            Now(),
+            ReadTasks(connection, "", null),
+            GetHabits(),
+            ReadHabitLogs(connection),
+            ReadSleepLogs(connection, "", null),
+            ReadHealthLogs(connection, "", null),
+            ReadCheckins(connection, "", null));
+    }
+
+    private static List<HabitLogEntry> ReadHabitLogs(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT habit_id, date FROM habit_logs ORDER BY date, habit_id";
+        using var reader = command.ExecuteReader();
+        var entries = new List<HabitLogEntry>();
+        while (reader.Read()) entries.Add(new HabitLogEntry(reader.GetInt64(0), reader.GetString(1)));
+        return entries;
+    }
+
+    // ---------- Demo-Daten (frei erfunden) ----------
+
+    public bool IsEmpty()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT (SELECT COUNT(*) FROM tasks) + (SELECT COUNT(*) FROM habits) + (SELECT COUNT(*) FROM sleep_logs) + (SELECT COUNT(*) FROM health_logs) + (SELECT COUNT(*) FROM checkins)";
+        return (long)(command.ExecuteScalar() ?? 0L) == 0;
+    }
+
+    public bool SeedDemo(DateOnly today)
+    {
+        if (!IsEmpty()) return false;
+
+        var habits = new[] { AddHabit("Wasser trinken"), AddHabit("10 Minuten bewegen"), AddHabit("Handy aus dem Schlafzimmer") };
+
+        var doneTask = AddTask(today.AddDays(-1), "Demo: Wochenplanung ansehen");
+        SetTaskDone(doneTask.Id, true);
+        var todayDone = AddTask(today, "Demo: 20 Minuten spazieren");
+        SetTaskDone(todayDone.Id, true);
+        AddTask(today, "Demo: Wasserflasche auffüllen");
+        AddTask(today.AddDays(1), "Demo: Wocheneinkauf planen");
+
+        int[] durations = { 432, 455, 410, 470, 445, 482, 460 };
+        int[] steps = { 6420, 8130, 5240, 9310, 7680, 10120, 8340 };
+        int[] active = { 28, 45, 22, 62, 38, 75, 41 };
+        int[] rhr = { 59, 58, 60, 57, 58, 56, 58 };
+        double[] weights = { 74.8, 74.6, 74.6, 74.4, 74.5, 74.3, 74.3 };
+        for (var i = 0; i < 7; i++)
+        {
+            var date = today.AddDays(i - 6);
+            var duration = durations[i];
+            var deep = (int)Math.Round(duration * 0.21);
+            var rem = (int)Math.Round(duration * 0.22);
+            var core = duration - deep - rem;
+            UpsertSleep(new ValidatedSleep(Iso(date), duration, 15 + (i % 4) * 5, core, rem, deep, "apple-watch"));
+            UpsertHealth(new ValidatedHealth(Iso(date), steps[i], null, active[i], rhr[i], i % 2 == 0 ? weights[i] : null, "apple-watch"));
+        }
+
+        MergeManualHealth(today, null, 750, null, null, null);
+        MergeManualHealth(today.AddDays(-1), null, 1500, null, null, null);
+        MergeManualHealth(today.AddDays(-2), null, 1250, null, null, null);
+
+        for (var daysAgo = 0; daysAgo < 7; daysAgo++)
+        {
+            var date = today.AddDays(-daysAgo);
+            SetHabitLog(habits[0].Id, date, true);
+            if (daysAgo is >= 1 and <= 4) SetHabitLog(habits[1].Id, date, true);
+            if (daysAgo % 3 == 0) SetHabitLog(habits[2].Id, date, true);
+        }
+
+        SaveCheckin(today.AddDays(-4), 3, 2, 4, "Demo-Notiz: kurze Nacht, wenig Energie.");
+        SaveCheckin(today.AddDays(-3), 3, 3, 3, "Demo-Notiz: ruhiger Arbeitstag.");
+        SaveCheckin(today.AddDays(-2), 4, 3, 2, "Demo-Notiz: Spaziergang in der Mittagspause.");
+        SaveCheckin(today.AddDays(-1), 4, 4, 2, "Demo-Notiz: gut geschlafen, Fokus am Vormittag.");
+        SaveCheckin(today, 4, 3, 2, null);
+        return true;
+    }
+}
