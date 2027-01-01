@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace DailyPlanner.Core;
@@ -89,10 +90,54 @@ public sealed class PlannerStore
                 energy INTEGER NOT NULL,
                 stress INTEGER NOT NULL,
                 reflection TEXT,
+                updated_at TEXT NOT NULL,
+                motivation INTEGER,
+                calmness INTEGER,
+                emotions TEXT,
+                gratitude TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS journal_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '',
+                body TEXT NOT NULL,
+                mood INTEGER,
+                tags TEXT NOT NULL DEFAULT '',
+                prompt TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_journal_entries_date ON journal_entries(date);
+
+            CREATE TABLE IF NOT EXISTS life_area_snapshots (
+                date TEXT PRIMARY KEY,
+                scores TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
             """;
         command.ExecuteNonQuery();
+
+        // Migration für bestehende Datenbanken der früheren Versionen.
+        EnsureColumn(connection, "checkins", "motivation", "INTEGER");
+        EnsureColumn(connection, "checkins", "calmness", "INTEGER");
+        EnsureColumn(connection, "checkins", "emotions", "TEXT");
+        EnsureColumn(connection, "checkins", "gratitude", "TEXT");
+    }
+
+    private static void EnsureColumn(SqliteConnection connection, string table, string column, string definition)
+    {
+        using (var info = connection.CreateCommand())
+        {
+            info.CommandText = $"PRAGMA table_info({table})";
+            using var reader = info.ExecuteReader();
+            while (reader.Read())
+                if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase)) return;
+        }
+
+        using var alter = connection.CreateCommand();
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition}";
+        alter.ExecuteNonQuery();
     }
 
     // ---------- Aufgaben ----------
@@ -455,33 +500,60 @@ public sealed class PlannerStore
 
     // ---------- Check-ins ----------
 
+    private static IReadOnlyList<string> ParseCsv(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? Array.Empty<string>()
+            : value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.Ordinal).ToList();
+
     private static List<Checkin> ReadCheckins(SqliteConnection connection, string where, Action<SqliteCommand>? bind)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT date, mood, energy, stress, reflection, updated_at FROM checkins " + where + " ORDER BY date";
+        command.CommandText = "SELECT date, mood, energy, stress, reflection, updated_at, motivation, calmness, emotions, gratitude FROM checkins " + where + " ORDER BY date";
         bind?.Invoke(command);
         using var reader = command.ExecuteReader();
         var checkins = new List<Checkin>();
         while (reader.Read())
-            checkins.Add(new Checkin(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3), reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetString(5)));
+        {
+            checkins.Add(new Checkin(
+                reader.GetString(0),
+                reader.GetInt32(1),
+                reader.GetInt32(2),
+                reader.GetInt32(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetInt32(6),
+                reader.IsDBNull(7) ? null : reader.GetInt32(7),
+                reader.IsDBNull(8) ? Array.Empty<string>() : ParseCsv(reader.GetString(8)),
+                reader.IsDBNull(9) ? null : reader.GetString(9)));
+        }
         return checkins;
     }
 
-    public Checkin SaveCheckin(DateOnly date, int mood, int energy, int stress, string? reflection)
+    public Checkin SaveCheckin(DateOnly date, int mood, int energy, int stress, string? reflection, int? motivation = null, int? calmness = null, IEnumerable<string>? emotions = null, string? gratitude = null)
     {
         var text = string.IsNullOrWhiteSpace(reflection) ? null : reflection.Trim();
+        var thanks = string.IsNullOrWhiteSpace(gratitude) ? null : gratitude.Trim();
+        var emotionList = (emotions ?? Array.Empty<string>())
+            .Select(value => (value ?? string.Empty).Trim())
+            .Where(value => value.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
         var now = Now();
         using var connection = Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO checkins(date, mood, energy, stress, reflection, updated_at)
-            VALUES (@date, @mood, @energy, @stress, @reflection, @now)
+            INSERT INTO checkins(date, mood, energy, stress, reflection, updated_at, motivation, calmness, emotions, gratitude)
+            VALUES (@date, @mood, @energy, @stress, @reflection, @now, @motivation, @calmness, @emotions, @gratitude)
             ON CONFLICT(date) DO UPDATE SET
                 mood = excluded.mood,
                 energy = excluded.energy,
                 stress = excluded.stress,
                 reflection = excluded.reflection,
-                updated_at = excluded.updated_at
+                updated_at = excluded.updated_at,
+                motivation = excluded.motivation,
+                calmness = excluded.calmness,
+                emotions = excluded.emotions,
+                gratitude = excluded.gratitude
             """;
         command.Parameters.AddWithValue("@date", Iso(date));
         command.Parameters.AddWithValue("@mood", mood);
@@ -489,8 +561,12 @@ public sealed class PlannerStore
         command.Parameters.AddWithValue("@stress", stress);
         command.Parameters.AddWithValue("@reflection", (object?)text ?? DBNull.Value);
         command.Parameters.AddWithValue("@now", now);
+        command.Parameters.AddWithValue("@motivation", (object?)motivation ?? DBNull.Value);
+        command.Parameters.AddWithValue("@calmness", (object?)calmness ?? DBNull.Value);
+        command.Parameters.AddWithValue("@emotions", string.Join(",", emotionList));
+        command.Parameters.AddWithValue("@gratitude", (object?)thanks ?? DBNull.Value);
         command.ExecuteNonQuery();
-        return new Checkin(Iso(date), mood, energy, stress, text, now);
+        return new Checkin(Iso(date), mood, energy, stress, text, now, motivation, calmness, emotionList, thanks);
     }
 
     public Checkin? GetCheckin(DateOnly date)
@@ -508,6 +584,189 @@ public sealed class PlannerStore
             command.Parameters.AddWithValue("@to", Iso(to));
         });
     }
+
+    // ---------- Tagebuch ----------
+
+    private static JournalEntry ReadJournalEntry(SqliteDataReader reader) => new(
+        reader.GetInt64(0),
+        reader.GetString(1),
+        reader.GetString(2),
+        reader.GetString(3),
+        reader.IsDBNull(4) ? null : reader.GetInt32(4),
+        reader.IsDBNull(5) ? Array.Empty<string>() : ParseCsv(reader.GetString(5)),
+        reader.IsDBNull(6) ? null : reader.GetString(6),
+        reader.GetString(7),
+        reader.GetString(8));
+
+    private static List<JournalEntry> ReadJournalEntries(SqliteConnection connection, string where, Action<SqliteCommand>? bind)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, date, title, body, mood, tags, prompt, created_at, updated_at FROM journal_entries " + where + " ORDER BY date DESC, id DESC";
+        bind?.Invoke(command);
+        using var reader = command.ExecuteReader();
+        var entries = new List<JournalEntry>();
+        while (reader.Read()) entries.Add(ReadJournalEntry(reader));
+        return entries;
+    }
+
+    private static string EscapeLike(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+
+    public IReadOnlyList<JournalEntry> GetJournalEntries(DateOnly from, DateOnly to, string? query = null)
+    {
+        var search = (query ?? string.Empty).Trim();
+        using var connection = Open();
+        if (search.Length == 0)
+        {
+            return ReadJournalEntries(connection, "WHERE date BETWEEN @from AND @to", command =>
+            {
+                command.Parameters.AddWithValue("@from", Iso(from));
+                command.Parameters.AddWithValue("@to", Iso(to));
+            });
+        }
+
+        return ReadJournalEntries(connection, "WHERE date BETWEEN @from AND @to AND (title LIKE @q ESCAPE '\\' OR body LIKE @q ESCAPE '\\' OR tags LIKE @q ESCAPE '\\')", command =>
+        {
+            command.Parameters.AddWithValue("@from", Iso(from));
+            command.Parameters.AddWithValue("@to", Iso(to));
+            command.Parameters.AddWithValue("@q", "%" + EscapeLike(search) + "%");
+        });
+    }
+
+    public JournalEntry? GetJournalEntry(long id)
+    {
+        using var connection = Open();
+        return ReadJournalEntries(connection, "WHERE id = @id", command => command.Parameters.AddWithValue("@id", id)).FirstOrDefault();
+    }
+
+    public JournalEntry AddJournalEntry(ValidatedJournal entry)
+    {
+        var now = Now();
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO journal_entries(date, title, body, mood, tags, prompt, created_at, updated_at)
+            VALUES (@date, @title, @body, @mood, @tags, @prompt, @now, @now)
+            RETURNING id
+            """;
+        command.Parameters.AddWithValue("@date", entry.Date);
+        command.Parameters.AddWithValue("@title", entry.Title);
+        command.Parameters.AddWithValue("@body", entry.Body);
+        command.Parameters.AddWithValue("@mood", (object?)entry.Mood ?? DBNull.Value);
+        command.Parameters.AddWithValue("@tags", string.Join(",", entry.Tags));
+        command.Parameters.AddWithValue("@prompt", (object?)entry.Prompt ?? DBNull.Value);
+        command.Parameters.AddWithValue("@now", now);
+        var id = (long)(command.ExecuteScalar() ?? 0L);
+        return new JournalEntry(id, entry.Date, entry.Title, entry.Body, entry.Mood, entry.Tags, entry.Prompt, now, now);
+    }
+
+    public JournalEntry? UpdateJournalEntry(long id, ValidatedJournal entry)
+    {
+        var now = Now();
+        using var connection = Open();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                UPDATE journal_entries
+                SET date = @date, title = @title, body = @body, mood = @mood, tags = @tags, prompt = @prompt, updated_at = @now
+                WHERE id = @id
+                """;
+            command.Parameters.AddWithValue("@id", id);
+            command.Parameters.AddWithValue("@date", entry.Date);
+            command.Parameters.AddWithValue("@title", entry.Title);
+            command.Parameters.AddWithValue("@body", entry.Body);
+            command.Parameters.AddWithValue("@mood", (object?)entry.Mood ?? DBNull.Value);
+            command.Parameters.AddWithValue("@tags", string.Join(",", entry.Tags));
+            command.Parameters.AddWithValue("@prompt", (object?)entry.Prompt ?? DBNull.Value);
+            command.Parameters.AddWithValue("@now", now);
+            if (command.ExecuteNonQuery() == 0) return null;
+        }
+
+        return ReadJournalEntries(connection, "WHERE id = @id", command => command.Parameters.AddWithValue("@id", id)).FirstOrDefault();
+    }
+
+    public bool DeleteJournalEntry(long id)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM journal_entries WHERE id = @id";
+        command.Parameters.AddWithValue("@id", id);
+        return command.ExecuteNonQuery() > 0;
+    }
+
+    public JournalStats GetJournalStats(DateOnly today)
+    {
+        using var connection = Open();
+        return JournalStatsBuilder.Build(ReadJournalEntries(connection, "", null), today);
+    }
+
+    public JournalReport GetJournal(DateOnly to, int days, string? query = null)
+    {
+        var from = to.AddDays(-(days - 1));
+        var entries = GetJournalEntries(from, to, query);
+        return new JournalReport(Iso(from), Iso(to), (query ?? string.Empty).Trim(), entries, GetJournalStats(to));
+    }
+
+    // ---------- Lebensrad ----------
+
+    private static LifeAreaSnapshot ReadLifeAreaSnapshot(SqliteDataReader reader)
+    {
+        var date = reader.GetString(0);
+        var json = reader.GetString(1);
+        var updatedAt = reader.GetString(2);
+        Dictionary<string, int>? parsed = null;
+        try { parsed = JsonSerializer.Deserialize<Dictionary<string, int>>(json); }
+        catch (JsonException) { parsed = null; }
+        var scores = new Dictionary<string, int>();
+        foreach (var area in LifeAreaCatalog.Areas)
+            if (parsed is not null && parsed.TryGetValue(area, out var score)) scores[area] = score;
+        return new LifeAreaSnapshot(date, scores, LifeAreaValidator.Average(scores), updatedAt);
+    }
+
+    public LifeAreaSnapshot SaveLifeAreas(DateOnly date, IReadOnlyDictionary<string, int> scores)
+    {
+        var ordered = new Dictionary<string, int>();
+        foreach (var area in LifeAreaCatalog.Areas)
+            if (scores.TryGetValue(area, out var score)) ordered[area] = score;
+        var now = Now();
+        var json = JsonSerializer.Serialize(ordered);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO life_area_snapshots(date, scores, updated_at)
+            VALUES (@date, @scores, @now)
+            ON CONFLICT(date) DO UPDATE SET scores = excluded.scores, updated_at = excluded.updated_at
+            """;
+        command.Parameters.AddWithValue("@date", Iso(date));
+        command.Parameters.AddWithValue("@scores", json);
+        command.Parameters.AddWithValue("@now", now);
+        command.ExecuteNonQuery();
+        return new LifeAreaSnapshot(Iso(date), ordered, LifeAreaValidator.Average(ordered), now);
+    }
+
+    private static List<LifeAreaSnapshot> ReadLifeAreaSnapshots(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT date, scores, updated_at FROM life_area_snapshots ORDER BY date DESC";
+        using var reader = command.ExecuteReader();
+        var list = new List<LifeAreaSnapshot>();
+        while (reader.Read()) list.Add(ReadLifeAreaSnapshot(reader));
+        return list;
+    }
+
+    public IReadOnlyList<LifeAreaSnapshot> GetLifeAreaSnapshots(int limit = 6)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT date, scores, updated_at FROM life_area_snapshots ORDER BY date DESC LIMIT @limit";
+        command.Parameters.AddWithValue("@limit", Math.Clamp(limit, 1, 100));
+        using var reader = command.ExecuteReader();
+        var list = new List<LifeAreaSnapshot>();
+        while (reader.Read()) list.Add(ReadLifeAreaSnapshot(reader));
+        return list;
+    }
+
+    public LifeAreaSnapshot? GetLatestLifeAreas() => GetLifeAreaSnapshots(1).FirstOrDefault();
 
     // ---------- Zusammengesetzte Sichten ----------
 
@@ -528,8 +787,19 @@ public sealed class PlannerStore
             checkin.Energy,
             checkin.Stress,
             checkin.Reflection,
-            sleepByDate.TryGetValue(checkin.Date, out var logs) ? PlannerStats.PrimarySleep(logs)?.DurationMinutes : null)).ToList();
-        return new MentalReport(Iso(from), Iso(to), entries, PlannerStats.BuildTrend(entries));
+            sleepByDate.TryGetValue(checkin.Date, out var logs) ? PlannerStats.PrimarySleep(logs)?.DurationMinutes : null,
+            checkin.Motivation,
+            checkin.Calmness,
+            checkin.Emotions,
+            checkin.Gratitude)).ToList();
+        var emotionStats = checkins
+            .SelectMany(checkin => checkin.Emotions ?? Array.Empty<string>())
+            .GroupBy(emotion => emotion, StringComparer.Ordinal)
+            .Select(group => new EmotionStat(group.Key, group.Count()))
+            .OrderByDescending(stat => stat.Count)
+            .ThenBy(stat => stat.Emotion, StringComparer.Ordinal)
+            .ToList();
+        return new MentalReport(Iso(from), Iso(to), entries, PlannerStats.BuildTrend(entries), emotionStats, GetJournalStats(to));
     }
 
     public WeekView GetWeek(DateOnly anyDateInWeek, DateOnly today)
@@ -552,14 +822,16 @@ public sealed class PlannerStore
         using var connection = Open();
         return new PlannerExport(
             "daily-planner",
-            "1.0",
+            "1.1",
             Now(),
             ReadTasks(connection, "", null),
             GetHabits(),
             ReadHabitLogs(connection),
             ReadSleepLogs(connection, "", null),
             ReadHealthLogs(connection, "", null),
-            ReadCheckins(connection, "", null));
+            ReadCheckins(connection, "", null),
+            ReadJournalEntries(connection, "", null),
+            ReadLifeAreaSnapshots(connection));
     }
 
     private static List<HabitLogEntry> ReadHabitLogs(SqliteConnection connection)
@@ -578,7 +850,7 @@ public sealed class PlannerStore
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT (SELECT COUNT(*) FROM tasks) + (SELECT COUNT(*) FROM habits) + (SELECT COUNT(*) FROM sleep_logs) + (SELECT COUNT(*) FROM health_logs) + (SELECT COUNT(*) FROM checkins)";
+        command.CommandText = "SELECT (SELECT COUNT(*) FROM tasks) + (SELECT COUNT(*) FROM habits) + (SELECT COUNT(*) FROM sleep_logs) + (SELECT COUNT(*) FROM health_logs) + (SELECT COUNT(*) FROM checkins) + (SELECT COUNT(*) FROM journal_entries) + (SELECT COUNT(*) FROM life_area_snapshots)";
         return (long)(command.ExecuteScalar() ?? 0L) == 0;
     }
 
@@ -623,11 +895,26 @@ public sealed class PlannerStore
             if (daysAgo % 3 == 0) SetHabitLog(habits[2].Id, date, true);
         }
 
-        SaveCheckin(today.AddDays(-4), 3, 2, 4, "Demo-Notiz: kurze Nacht, wenig Energie.");
-        SaveCheckin(today.AddDays(-3), 3, 3, 3, "Demo-Notiz: ruhiger Arbeitstag.");
-        SaveCheckin(today.AddDays(-2), 4, 3, 2, "Demo-Notiz: Spaziergang in der Mittagspause.");
-        SaveCheckin(today.AddDays(-1), 4, 4, 2, "Demo-Notiz: gut geschlafen, Fokus am Vormittag.");
-        SaveCheckin(today, 4, 3, 2, null);
+        SaveCheckin(today.AddDays(-4), 3, 2, 4, "Demo-Notiz: kurze Nacht, wenig Energie.", 2, 2, new[] { "müde", "unruhig" }, null);
+        SaveCheckin(today.AddDays(-3), 3, 3, 3, "Demo-Notiz: ruhiger Arbeitstag.", 3, 3, new[] { "gelassen" }, "Demo-Dankbarkeit: ruhiger Abend mit Tee.");
+        SaveCheckin(today.AddDays(-2), 4, 3, 2, "Demo-Notiz: Spaziergang in der Mittagspause.", 3, 4, new[] { "zufrieden", "ruhig" }, "Demo-Dankbarkeit: Sonne in der Mittagspause.");
+        SaveCheckin(today.AddDays(-1), 4, 4, 2, "Demo-Notiz: gut geschlafen, Fokus am Vormittag.", 4, 4, new[] { "energiegeladen", "stolz" }, "Demo-Dankbarkeit: produktiver Vormittag.");
+        SaveCheckin(today, 4, 3, 2, null, 4, 3, new[] { "zufrieden", "ruhig" }, "Demo-Dankbarkeit: warme Dusche und ein ruhiger Abend.");
+
+        AddJournalEntry(new ValidatedJournal(Iso(today.AddDays(-4)), "Demo-Eintrag: Müder Start", "Demo-Text: Die Nacht war kurz. Heute fällt mir der Start schwer, deshalb mache ich es mir leicht: ein Glas Wasser, zehn Minuten Pause und nur die wichtigste Aufgabe.", 3, new[] { "demo", "energie" }, "Was hilft mir an müden Tagen?"));
+        AddJournalEntry(new ValidatedJournal(Iso(today.AddDays(-2)), "Demo-Eintrag: Spaziergang", "Demo-Text: In der Mittagspause bin ich zwanzig Minuten um den Block gegangen. Danach war mein Kopf deutlich klarer und ich konnte den Nachmittag ruhiger angehen.", 4, new[] { "demo", "dankbarkeit" }, null));
+        AddJournalEntry(new ValidatedJournal(Iso(today.AddDays(-1)), "Demo-Eintrag: Fokus am Vormittag", "Demo-Text: Nach dem Frühstück habe ich das Handy weggelegt und zwei Stunden am Stück gearbeitet. Das hat sich gut angefühlt. Abends war ich zufrieden, aber auch ein bisschen müde.", 4, new[] { "demo", "arbeit" }, null));
+        AddJournalEntry(new ValidatedJournal(Iso(today), "Demo-Eintrag: Morgenroutine", "Demo-Text: Heute früh habe ich mir bewusst Zeit für einen ruhigen Start genommen. Ich möchte diese Woche jeden Morgen fünf Minuten schreiben, bevor ich den Tag plane.", 4, new[] { "demo", "morgen" }, "Was hat dir heute Energie gegeben?"));
+
+        SaveLifeAreas(today, new Dictionary<string, int>
+        {
+            ["arbeit"] = 6,
+            ["beziehungen"] = 7,
+            ["gesundheit"] = 7,
+            ["wachstum"] = 8,
+            ["freizeit"] = 5,
+            ["sinn"] = 7,
+        });
         return true;
     }
 }

@@ -1,4 +1,4 @@
-const CACHE = 'daily-planner-v3';
+const CACHE = 'daily-planner-v4';
 const SHELL = [
   '/',
   '/index.html',
@@ -27,7 +27,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Nur statische App-Shell cachen. API-Antworten (Schlaf, Health, Check-ins, KI) laufen nie durch den Cache.
+// Nur statische App-Shell cachen. API-Antworten (inklusive Tagebuch, Mental und KI) laufen nie durch den Cache.
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;

@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f766e" id="theme-color-meta">
-  <meta name="description" content="Lokaler Daily Planner mit Aufgaben, Gewohnheiten, Schlaf- und Health-Tracking, KI-Coach und persönlichem Onboarding. Persönliches Tagebuch, kein Medizinprodukt.">
+  <meta name="description" content="Lokaler Life Tracker für Desktop: Tagebuch mit Schreibimpulsen, Stimmung, Gefühle und Dankbarkeit, Mental-Zentrum mit Lebensrad und Atem-Pause, Schlaf- und Health-Tracker sowie lokaler KI-Coach. Persönliches Tagebuch, kein Medizinprodukt.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Daily Planner">
-  <title>Daily Planner</title>
+  <title>Daily Planner – Life Tracker</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
@@ -18,41 +18,66 @@
 <body class="auth-mode">
   <!-- ANMELDUNG -->
   <div id="auth-screen" class="auth-screen">
-    <div class="auth-deco" aria-hidden="true">
-      <span class="deco-orb orb-1"></span>
-      <span class="deco-orb orb-2"></span>
-      <span class="deco-orb orb-3"></span>
-      <svg viewBox="0 0 400 400" class="deco-rings" aria-hidden="true">
-        <circle cx="200" cy="200" r="120" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.35"/>
-        <circle cx="200" cy="200" r="165" fill="none" stroke="currentColor" stroke-width="1" opacity="0.22"/>
-        <circle cx="200" cy="200" r="205" fill="none" stroke="currentColor" stroke-width="1" opacity="0.12"/>
-      </svg>
-    </div>
-    <div class="auth-card">
-      <div class="auth-brand">
-        <span class="brand-mark big" aria-hidden="true">✦</span>
-        <div>
-          <strong>Daily Planner</strong>
-          <span class="muted small">Dein Leben, lokal im Griff</span>
+    <div class="auth-shell">
+      <section class="auth-promo" aria-hidden="true">
+        <div class="auth-deco">
+          <span class="deco-orb orb-1"></span>
+          <span class="deco-orb orb-2"></span>
+          <span class="deco-orb orb-3"></span>
+          <svg viewBox="0 0 400 400" class="deco-rings">
+            <circle cx="200" cy="200" r="110" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.35"/>
+            <circle cx="200" cy="200" r="155" fill="none" stroke="currentColor" stroke-width="1" opacity="0.22"/>
+            <circle cx="200" cy="200" r="195" fill="none" stroke="currentColor" stroke-width="1" opacity="0.12"/>
+          </svg>
         </div>
-      </div>
-      <h1 id="auth-title">Willkommen zurück</h1>
-      <p id="auth-subtitle" class="muted">Melde dich mit deinem lokalen Konto an.</p>
-      <form id="auth-form" novalidate>
-        <label class="field">Benutzername
-          <input type="text" id="auth-username" name="username" autocomplete="username" maxlength="32" placeholder="z. B. jonas" required>
-        </label>
-        <label class="field">Passwort
-          <input type="password" id="auth-password" name="password" autocomplete="current-password" maxlength="200" placeholder="Mindestens 8 Zeichen" required>
-        </label>
-        <label class="field" id="auth-repeat-row" hidden>Passwort wiederholen
-          <input type="password" id="auth-repeat" autocomplete="new-password" maxlength="200" placeholder="Passwort wiederholen">
-        </label>
-        <p id="auth-error" class="form-error" role="alert" hidden></p>
-        <button type="submit" class="btn primary btn-xl" id="auth-submit">Anmelden</button>
-      </form>
-      <p class="auth-switch">Noch kein Konto? <button type="button" class="link-btn" id="auth-toggle">Jetzt registrieren</button></p>
-      <p class="muted small auth-foot">🔒 Lokal auf deinem PC · Passwort nur als Hash · keine Cloud</p>
+        <div class="promo-content">
+          <span class="promo-brand"><span class="brand-mark" aria-hidden="true">✦</span> Daily Planner</span>
+          <h2>Dein Leben.<br>Ein Ort.<br>Ganz bei dir.</h2>
+          <p class="promo-lead">Der lokale Life Tracker für deinen Desktop: Tagebuch, Stimmung, Gewohnheiten, Schlaf und ein KI-Coach, der nur mit dir spricht.</p>
+          <ul class="promo-list">
+            <li><span class="promo-ico">📖</span><div><strong>Tagebuch &amp; Schreibimpulse</strong><span>Frei schreiben, festhalten, durchsuchen.</span></div></li>
+            <li><span class="promo-ico">💚</span><div><strong>Mental-Zentrum</strong><span>Gefühle, Dankbarkeit, Lebensrad, Atem-Pause.</span></div></li>
+            <li><span class="promo-ico">✨</span><div><strong>Lokaler KI-Coach</strong><span>Reflexion und Briefings über Ollama auf deinem PC.</span></div></li>
+          </ul>
+          <div class="promo-preview">
+            <div class="pp-card pp-mood">
+              <span class="pp-label">Stimmung · 7 Tage</span>
+              <svg viewBox="0 0 150 44" class="pp-spark">
+                <polyline points="4,32 26,24 48,28 70,14 92,20 114,10 136,16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="136" cy="16" r="3.5" fill="currentColor"/>
+              </svg>
+            </div>
+            <div class="pp-card pp-ring"><span class="pp-ring-circle">78%</span><span class="pp-label">Fokus</span></div>
+            <div class="pp-card pp-quote"><span>„Was hat mir heute Kraft gegeben?“</span></div>
+          </div>
+        </div>
+      </section>
+      <section class="auth-card">
+        <div class="auth-card-head">
+          <span class="brand-mark" aria-hidden="true">✦</span>
+          <div>
+            <strong>Daily Planner</strong>
+            <span class="muted small">Life Tracker · lokal auf deinem PC</span>
+          </div>
+        </div>
+        <h1 id="auth-title">Willkommen zurück</h1>
+        <p id="auth-subtitle" class="muted">Melde dich mit deinem lokalen Konto an.</p>
+        <form id="auth-form" novalidate>
+          <label class="field">Benutzername
+            <input type="text" id="auth-username" name="username" autocomplete="username" maxlength="32" placeholder="z. B. jonas" required>
+          </label>
+          <label class="field">Passwort
+            <input type="password" id="auth-password" name="password" autocomplete="current-password" maxlength="200" placeholder="Mindestens 8 Zeichen" required>
+          </label>
+          <label class="field" id="auth-repeat-row" hidden>Passwort wiederholen
+            <input type="password" id="auth-repeat" autocomplete="new-password" maxlength="200" placeholder="Passwort wiederholen">
+          </label>
+          <p id="auth-error" class="form-error" role="alert" hidden></p>
+          <button type="submit" class="btn primary btn-xl" id="auth-submit">Anmelden</button>
+        </form>
+        <p class="auth-switch">Noch kein Konto? <button type="button" class="link-btn" id="auth-toggle">Jetzt registrieren</button></p>
+        <p class="muted small auth-foot">🔒 Lokal auf deinem PC · Passwort nur als Hash · keine Cloud</p>
+      </section>
     </div>
   </div>
 
@@ -65,324 +90,519 @@
       </div>
       <div id="ob-progress" class="ob-progress" aria-hidden="true"></div>
       <div id="ob-step" class="ob-step"></div>
+      <p class="onboarding-note muted small">Tagebuch, Mental-Zentrum mit Lebensrad und die Atem-Pause sind immer für dich da.</p>
     </div>
   </div>
 
-  <!-- APP-KOPF -->
-  <header class="topbar" id="app-header" hidden>
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">✦</span>
-      <div>
-        <h1>Daily Planner</h1>
-        <p class="muted small">Lokal · kein Medizinprodukt</p>
+  <!-- APP-SHELL -->
+  <div id="app-shell" class="app-shell" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <span class="brand-mark big" aria-hidden="true">✦</span>
+        <div>
+          <strong>Daily Planner</strong>
+          <span class="muted small sidebar-sub">Life Tracker</span>
+        </div>
       </div>
+      <nav class="tabbar" id="tabbar" aria-label="Bereiche">
+        <button type="button" data-tab="start" id="tab-start"><span class="tab-ico" aria-hidden="true">✦</span><span class="tab-label">Start</span></button>
+        <button type="button" data-tab="day" id="tab-day"><span class="tab-ico" aria-hidden="true">☀️</span><span class="tab-label">Tag</span></button>
+        <button type="button" data-tab="week" id="tab-week"><span class="tab-ico" aria-hidden="true">📊</span><span class="tab-label">Woche</span></button>
+        <button type="button" data-tab="journal" id="tab-journal"><span class="tab-ico" aria-hidden="true">📖</span><span class="tab-label">Journal</span></button>
+        <button type="button" data-tab="mental" id="tab-mental"><span class="tab-ico" aria-hidden="true">💚</span><span class="tab-label">Mental</span></button>
+        <button type="button" data-tab="ai" id="tab-ai"><span class="tab-ico" aria-hidden="true">✨</span><span class="tab-label">KI-Coach</span></button>
+        <button type="button" data-tab="setup" id="tab-setup"><span class="tab-ico" aria-hidden="true">📥</span><span class="tab-label">Import</span></button>
+      </nav>
+      <div class="sidebar-foot">
+        <button type="button" class="profile-pill" id="profile-btn" aria-label="Profil und Einstellungen">
+          <span class="avatar" id="avatar-initial">?</span>
+          <span class="profile-text">
+            <span class="profile-name" id="header-name"></span>
+            <span class="profile-sub">Profil &amp; Einstellungen</span>
+          </span>
+        </button>
+        <p class="sidebar-note muted small">🔒 Lokal · kein Medizinprodukt</p>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar" id="app-header">
+        <div class="topbar-heading">
+          <p class="topbar-kicker" id="topbar-kicker">Dein Überblick</p>
+          <h1 id="topbar-title">Start</h1>
+        </div>
+        <div class="topbar-meta">
+          <span class="topbar-date" id="topbar-date"></span>
+          <span class="pill local-pill">🔒 Lokal</span>
+        </div>
+      </header>
+
+      <main id="main">
+        <!-- START / DASHBOARD -->
+        <section id="view-start" class="view" hidden>
+          <section class="hero-card" id="start-hero"></section>
+          <div class="dash-grid" id="start-dashboard">
+            <section class="card dash-card col-7" id="start-card-today">
+              <h2>Heute im Fokus</h2>
+              <div id="start-today"></div>
+            </section>
+            <section class="card dash-card col-5" id="start-card-capture">
+              <h2>Gedanke festhalten</h2>
+              <p class="muted small">Kurz notieren, was dich gerade beschäftigt – landet als Tagebucheintrag in deinem Journal.</p>
+              <form id="quick-journal-form">
+                <label class="sr-only" for="quick-journal">Kurzer Tagebucheintrag</label>
+                <textarea id="quick-journal" rows="3" maxlength="20000" placeholder="Was geht dir gerade durch den Kopf?"></textarea>
+                <div class="form-actions">
+                  <button type="submit" class="btn primary small-btn" id="quick-journal-save">Als Eintrag speichern</button>
+                </div>
+              </form>
+            </section>
+            <section class="card dash-card col-7" id="start-card-mood">
+              <h2>Stimmung · Energie · Stress</h2>
+              <div id="start-mood-chart" class="chart"></div>
+            </section>
+            <section class="card dash-card col-5" id="start-card-journal">
+              <h2>Journal</h2>
+              <div id="start-journal"></div>
+            </section>
+            <section class="card dash-card col-6" id="start-card-tasks" data-module="tasks">
+              <h2>Aufgaben · 7 Tage</h2>
+              <div id="start-tasks-chart" class="chart"></div>
+            </section>
+            <section class="card dash-card col-6" id="start-card-sleep" data-module="sleep">
+              <h2>Schlaf · 7 Tage</h2>
+              <div id="start-sleep-chart" class="chart"></div>
+            </section>
+            <section class="card dash-card col-6" id="start-card-health" data-module="health">
+              <h2>Health · 7 Tage</h2>
+              <div id="start-health"></div>
+            </section>
+            <section class="card dash-card col-6" id="start-card-habits" data-module="habits">
+              <h2>Boxen · diese Woche</h2>
+              <div id="start-habits"></div>
+            </section>
+            <section class="card dash-card col-12" id="start-card-ai" data-module="ai">
+              <div class="ai-cta">
+                <div>
+                  <h2>Dein KI-Coach</h2>
+                  <p class="muted small">Lass dir aus deinen Daten ein Briefing oder eine Tages-Reflexion erstellen. Läuft lokal über Ollama auf deinem PC.</p>
+                </div>
+                <div class="form-actions">
+                  <button type="button" class="btn primary" id="start-ai-briefing">✨ Tages-Briefing</button>
+                  <button type="button" class="btn ghost" id="start-ai-reflect">💭 Tages-Reflexion</button>
+                  <span class="muted small" id="start-ai-status"></span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- TAG -->
+        <section id="view-day" class="view" hidden>
+          <div class="datebar card">
+            <button type="button" class="icon-btn" id="day-prev" aria-label="Vorheriger Tag">‹</button>
+            <input type="date" id="day-date" aria-label="Datum">
+            <button type="button" class="icon-btn" id="day-next" aria-label="Nächster Tag">›</button>
+            <button type="button" class="btn ghost" id="day-today">Heute</button>
+          </div>
+          <p class="notice" id="day-focus-empty" hidden>
+            In deinem Profil sind gerade keine Tagesbereiche aktiv. Passe sie in den Einstellungen an.
+            <button type="button" class="btn ghost small-btn" id="day-focus-edit">Bereiche anpassen</button>
+          </p>
+
+          <div class="day-grid">
+            <section class="card col-7" id="day-tasks" data-module="tasks">
+              <h2>Aufgaben</h2>
+              <form id="task-form" class="row">
+                <input type="text" id="task-input" placeholder="Neue Aufgabe" maxlength="200" autocomplete="off" required>
+                <button type="submit" class="btn primary">Hinzufügen</button>
+              </form>
+              <ul id="task-list" class="list"></ul>
+              <p id="task-empty" class="muted small" hidden>Noch keine Aufgaben für diesen Tag.</p>
+            </section>
+
+            <section class="card col-5" id="day-habits" data-module="habits">
+              <h2>Tages-Boxen</h2>
+              <div id="habit-list" class="habit-grid"></div>
+              <p id="habit-empty" class="muted small" hidden>Noch keine Boxen angelegt.</p>
+              <form id="habit-form" class="row">
+                <input type="text" id="habit-input" placeholder="Neue Box, z. B. Wasser trinken" maxlength="80" autocomplete="off" required>
+                <button type="submit" class="btn ghost">Box anlegen</button>
+              </form>
+            </section>
+
+            <section class="card col-5" id="day-sleep" data-module="sleep">
+              <h2>Schlaf</h2>
+              <div id="sleep-card"></div>
+            </section>
+
+            <section class="card col-7" id="day-health" data-module="health">
+              <h2>Health</h2>
+              <p class="muted small">Schritte, Wasser, Bewegung – optional Ruhepuls und Gewicht. Leere Felder ändern nichts.</p>
+              <form id="health-form" class="health-form">
+                <label>Schritte
+                  <input type="number" id="health-steps" min="0" max="200000" step="1" inputmode="numeric" placeholder="z. B. 8000">
+                </label>
+                <label>Wasser (ml)
+                  <span class="water-row">
+                    <input type="number" id="health-water" min="0" max="10000" step="50" inputmode="numeric" placeholder="0">
+                    <button type="button" class="btn ghost" id="water-plus">+250 ml</button>
+                  </span>
+                </label>
+                <label>Bewegung (min)
+                  <input type="number" id="health-active" min="0" max="1440" step="1" inputmode="numeric" placeholder="z. B. 30">
+                </label>
+                <label>Ruhepuls (optional)
+                  <input type="number" id="health-rhr" min="20" max="250" step="1" inputmode="numeric" placeholder="z. B. 58">
+                </label>
+                <label>Gewicht kg (optional)
+                  <input type="number" id="health-weight" min="20" max="400" step="0.1" inputmode="decimal" placeholder="z. B. 74,5">
+                </label>
+                <div class="form-actions">
+                  <button type="submit" class="btn primary">Health speichern</button>
+                  <span id="health-note" class="muted small"></span>
+                </div>
+              </form>
+            </section>
+
+            <section class="card col-12" id="day-checkin" data-module="checkin">
+              <h2>Check-in</h2>
+              <form id="checkin-form">
+                <div id="checkin-scales"></div>
+                <div class="checkin-block">
+                  <div class="checkin-block-head">
+                    <strong>Gefühle</strong>
+                    <span class="muted small">Bis zu 5 auswählen (optional)</span>
+                  </div>
+                  <div id="emotion-chips" class="emotion-chips" role="group" aria-label="Gefühle"></div>
+                </div>
+                <div class="form-row">
+                  <label class="block">Dankbarkeit (optional)
+                    <input type="text" id="checkin-gratitude" maxlength="500" placeholder="Wofür bist du heute dankbar?">
+                  </label>
+                  <label class="block">Notiz / Reflexion
+                    <textarea id="checkin-reflection" rows="3" maxlength="2000" placeholder="Wie war der Tag? Was hat geholfen?"></textarea>
+                  </label>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn primary">Check-in speichern</button>
+                  <span id="checkin-note" class="muted small"></span>
+                </div>
+              </form>
+            </section>
+          </div>
+        </section>
+
+        <!-- WOCHE -->
+        <section id="view-week" class="view" hidden>
+          <div class="datebar card">
+            <button type="button" class="icon-btn" id="week-prev" aria-label="Vorherige Woche">‹</button>
+            <strong id="week-label" class="week-label"></strong>
+            <button type="button" class="icon-btn" id="week-next" aria-label="Nächste Woche">›</button>
+            <button type="button" class="btn ghost" id="week-current">Diese Woche</button>
+          </div>
+          <div id="week-tiles" class="tiles"></div>
+          <div class="week-grid">
+            <section class="card col-12" id="week-habits" data-module="habits">
+              <h2>Boxen Mo–So</h2>
+              <div class="table-wrap"><table id="habit-matrix" class="matrix"></table></div>
+              <p id="habit-matrix-empty" class="muted small" hidden>Noch keine Boxen angelegt.</p>
+            </section>
+            <section class="card col-6" id="week-sleep" data-module="sleep">
+              <h2>Schlaf pro Nacht</h2>
+              <div id="chart-sleep" class="chart"></div>
+            </section>
+            <section class="card col-6" id="week-tasks" data-module="tasks">
+              <h2>Offene Aufgaben</h2>
+              <ul id="week-open-tasks" class="list"></ul>
+              <p id="week-open-empty" class="muted small" hidden>Keine offenen Aufgaben in dieser Woche.</p>
+            </section>
+            <section class="card col-12" id="week-health" data-module="health">
+              <h2>Schritte &amp; Wasser</h2>
+              <div class="week-health-charts">
+                <div id="chart-steps" class="chart"></div>
+                <div id="chart-water" class="chart"></div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- JOURNAL -->
+        <section id="view-journal" class="view" hidden>
+          <div class="journal-layout">
+            <section class="card journal-editor">
+              <h2 id="journal-editor-title">Neuer Eintrag</h2>
+              <div class="journal-prompt" id="journal-prompt-card">
+                <span class="pill prompt-tag" id="journal-prompt-tag">Schreibimpuls</span>
+                <p id="journal-prompt-text"></p>
+                <div class="prompt-actions">
+                  <button type="button" class="btn ghost small-btn" id="journal-prompt-next">Anderer Impuls</button>
+                  <button type="button" class="btn primary small-btn" id="journal-prompt-use">Mit Impuls schreiben</button>
+                </div>
+              </div>
+              <p id="journal-prompt-active" class="journal-active-prompt muted small" hidden></p>
+              <form id="journal-form" novalidate>
+                <div class="form-row">
+                  <label class="field">Datum
+                    <input type="date" id="journal-date" required>
+                  </label>
+                  <label class="field field-grow">Titel (optional)
+                    <input type="text" id="journal-title" maxlength="120" placeholder="Worum geht es?" autocomplete="off">
+                  </label>
+                </div>
+                <label class="block">Dein Eintrag
+                  <textarea id="journal-body" rows="9" maxlength="20000" placeholder="Schreib frei heraus, was dich beschäftigt …" required></textarea>
+                </label>
+                <div class="form-row">
+                  <div class="fieldset-plain">
+                    <span class="field-legend">Stimmung (optional)</span>
+                    <div id="journal-mood" class="mood-picker" role="group" aria-label="Stimmung des Eintrags"></div>
+                  </div>
+                  <label class="field field-grow">Tags (optional)
+                    <input type="text" id="journal-tags" maxlength="200" placeholder="z. B. arbeit, dankbarkeit" autocomplete="off">
+                  </label>
+                </div>
+                <p id="journal-error" class="form-error" role="alert" hidden></p>
+                <div class="form-actions">
+                  <button type="submit" class="btn primary" id="journal-save">Eintrag speichern</button>
+                  <button type="button" class="btn ghost" id="journal-cancel" hidden>Bearbeiten abbrechen</button>
+                  <span id="journal-count" class="muted small"></span>
+                </div>
+              </form>
+            </section>
+
+            <div class="journal-side">
+              <div id="journal-stats" class="card journal-stats-card"></div>
+              <section class="card journal-list-card">
+                <div class="journal-list-head">
+                  <h2>Einträge</h2>
+                  <label class="sr-only" for="journal-search">Tagebuch durchsuchen</label>
+                  <input type="search" id="journal-search" maxlength="100" placeholder="Tagebuch durchsuchen …" autocomplete="off">
+                </div>
+                <div id="journal-entries" class="journal-entries"></div>
+                <p id="journal-empty" class="muted small" hidden>Noch keine Einträge. Schreib deinen ersten Gedanken – er bleibt nur auf deinem PC.</p>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- MENTAL -->
+        <section id="view-mental" class="view" hidden>
+          <p class="notice">Persönliches Wohlfühl-Tagebuch – kein Medizinprodukt, keine Diagnose und kein Ersatz für ärztlichen Rat.</p>
+          <div id="mental-stats" class="stats-strip"></div>
+          <div class="mental-grid">
+            <section class="card col-7">
+              <h2>Stimmung · Energie · Stress · 30 Tage</h2>
+              <div id="mental-mood-chart" class="chart"></div>
+            </section>
+            <section class="card col-5">
+              <h2>Gefühle · 30 Tage</h2>
+              <div id="mental-emotions"></div>
+            </section>
+            <section class="card col-5">
+              <h2>Schlaf &amp; Stimmung</h2>
+              <div id="trend-card"></div>
+            </section>
+            <section class="card col-7">
+              <div class="card-head-row">
+                <h2>Journal-Stimmung</h2>
+                <button type="button" class="btn ghost small-btn" id="mental-to-journal">Zum Journal →</button>
+              </div>
+              <div id="mental-journal"></div>
+            </section>
+            <section class="card col-12 breathing-card" id="breathing-card">
+              <div class="breathing-layout">
+                <div class="breathing-stage" aria-hidden="true">
+                  <span class="breathing-halo"></span>
+                  <div class="breathing-orb" id="breathing-orb"><span id="breathing-phase">Bereit?</span></div>
+                </div>
+                <div class="breathing-info">
+                  <h2>Atem-Pause</h2>
+                  <p class="muted small">4 Sekunden einatmen, 4 Sekunden halten, 6 Sekunden ausatmen. Eine kleine Achtsamkeitsübung für zwischendurch – kein Medizinprodukt.</p>
+                  <p class="breathing-hint" id="breathing-hint">4 Sekunden einatmen, 4 halten, 6 ausatmen.</p>
+                  <div class="form-actions">
+                    <button type="button" class="btn primary" id="breathing-toggle">Übung starten</button>
+                    <span class="muted small" id="breathing-rounds">Abgeschlossene Runden: 0</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="card col-7" id="life-wheel-card">
+              <h2>Lebensrad</h2>
+              <p class="muted small">Bewerte sechs Lebensbereiche von 1 bis 10. Das Rad zeigt, wo du gerade stehst – als Momentaufnahme, nicht als Urteil.</p>
+              <div class="life-layout">
+                <div id="life-radar" class="life-radar"></div>
+                <div class="life-side">
+                  <p id="life-latest" class="muted small"></p>
+                  <form id="life-form" novalidate>
+                    <div id="life-sliders" class="life-sliders"></div>
+                    <div class="form-actions">
+                      <button type="submit" class="btn primary" id="life-save">Lebensrad speichern</button>
+                      <span id="life-save-note" class="muted small"></span>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </section>
+            <section class="card col-5">
+              <h2>Check-in-Verlauf · 30 Tage</h2>
+              <div id="mental-history" class="history"></div>
+            </section>
+          </div>
+        </section>
+
+        <!-- KI -->
+        <section id="view-ai" class="view" hidden>
+          <p class="notice">Lokale Life-Planner-KI über Ollama: Deine Planer-, Tagebuch- und Mental-Daten gehen nur an die Ollama-Instanz auf deinem PC – keine Cloud, kein API-Schlüssel. Persönlicher Coach, keine Therapie und kein Medizinprodukt.</p>
+          <div class="ai-layout">
+            <section class="card">
+              <div class="card-head-row">
+                <h2>KI-Status</h2>
+                <button type="button" class="btn ghost small-btn" id="ai-refresh">Status neu prüfen</button>
+              </div>
+              <div id="ai-status" class="ai-status muted small">Prüfe lokale KI …</div>
+            </section>
+            <section class="card ai-main">
+              <h2>Life-Planner-KI</h2>
+              <p class="muted small">Fragt die lokale KI zu Aufgaben, Boxen, Schlaf, Health, Check-ins, Gefühlen, Tagebuch und Lebensrad. Der Verlauf bleibt nur in dieser geöffneten Seite.</p>
+              <div id="ai-focus" class="ai-focus" hidden>
+                <span id="ai-focus-label"></span>
+                <button type="button" class="icon-btn subtle" id="ai-focus-clear" aria-label="Bezug zum Tagebucheintrag entfernen" title="Bezug entfernen">×</button>
+              </div>
+              <div class="ai-controls">
+                <label>Datum
+                  <input type="date" id="ai-date" aria-label="Datum für die KI">
+                </label>
+              </div>
+              <div class="row ai-presets">
+                <button type="button" class="btn ghost" id="ai-briefing" disabled>✨ Tages-Briefing</button>
+                <button type="button" class="btn ghost" id="ai-reflect" disabled>💭 Tages-Reflexion</button>
+                <button type="button" class="btn ghost" id="ai-week" disabled>📊 Wochen-Review</button>
+                <button type="button" class="btn ghost" id="ai-journal" disabled>📖 Tagebuch-Coaching</button>
+                <button type="button" class="btn ghost" id="ai-clear">Neu</button>
+              </div>
+              <div id="ai-log" class="ai-log" aria-live="polite"></div>
+              <p id="ai-empty" class="muted small">Noch kein Gespräch. Starte mit einem Briefing, einer Reflexion oder stelle eine Frage.</p>
+              <form id="ai-form" class="ai-form">
+                <label class="block" for="ai-input">Frage an die lokale KI</label>
+                <textarea id="ai-input" rows="2" maxlength="1000" placeholder="z. B. Was hat mir diese Woche Kraft gegeben?" disabled></textarea>
+                <div class="form-actions">
+                  <button type="submit" class="btn primary" id="ai-send" disabled>Senden</button>
+                  <span id="ai-note" class="muted small"></span>
+                </div>
+              </form>
+            </section>
+          </div>
+        </section>
+
+        <!-- PROFIL & EINSTELLUNGEN -->
+        <section id="view-profile" class="view" hidden>
+          <div class="profile-layout">
+            <section class="card">
+              <div class="profile-head">
+                <span class="avatar big" id="profile-initial">?</span>
+                <div>
+                  <h2>Dein Profil</h2>
+                  <p class="muted small">Angemeldet als <strong id="profile-username"></strong></p>
+                </div>
+              </div>
+              <form id="profile-form">
+                <div class="form-row">
+                  <label class="field field-grow">Anzeigename
+                    <input type="text" id="profile-name" maxlength="40" autocomplete="given-name" required>
+                  </label>
+                  <label class="field field-grow">Dein Ziel
+                    <input type="text" id="profile-goal" maxlength="200" placeholder="Was möchtest du gerade erreichen?">
+                  </label>
+                </div>
+                <fieldset class="fieldset">
+                  <legend>Deine Bereiche</legend>
+                  <p class="muted small">Diese Bereiche erscheinen in Tag, Woche und Start. Tagebuch, Mental-Zentrum mit Lebensrad und Atem-Pause sind immer verfügbar.</p>
+                  <div id="profile-modules" class="module-grid"></div>
+                </fieldset>
+                <div class="form-row">
+                  <fieldset class="fieldset field-grow">
+                    <legend>Akzentfarbe</legend>
+                    <div id="profile-accents" class="swatches"></div>
+                  </fieldset>
+                  <fieldset class="fieldset field-grow">
+                    <legend>Design</legend>
+                    <div id="profile-themes" class="theme-options"></div>
+                  </fieldset>
+                </div>
+                <p id="profile-error" class="form-error" role="alert" hidden></p>
+                <div class="form-actions">
+                  <button type="submit" class="btn primary" id="profile-save">Änderungen speichern</button>
+                  <button type="button" class="btn ghost" id="profile-back">Zurück</button>
+                </div>
+              </form>
+            </section>
+            <section class="card">
+              <h2>Konto &amp; Daten</h2>
+              <p class="muted small">Dein Konto und alle Planner-Daten liegen nur lokal auf diesem PC. Passwort nur als Hash, keine E-Mail, keine Cloud. Beim Abmelden bleiben deine Daten gespeichert.</p>
+              <ul class="info-list">
+                <li>📖 Journal &amp; Lebensrad werden pro Konto in deiner Planner-Datei gespeichert.</li>
+                <li>💾 JSON-Export findest du unter <strong>Import</strong>.</li>
+                <li>🖥️ Tipp: Diese App läuft am besten im Desktop-Browser; unter Windows kannst du sie in Edge oder Chrome als App-Fenster installieren.</li>
+              </ul>
+              <button type="button" class="btn danger-ghost" id="profile-logout">Abmelden</button>
+            </section>
+          </div>
+        </section>
+
+        <!-- SETUP -->
+        <section id="view-setup" class="view" hidden>
+          <div class="setup-grid">
+            <section class="card">
+              <h2>Import &amp; Setup</h2>
+              <p class="muted small">Alle Daten bleiben in deiner lokalen SQLite-Datei auf deinem PC. Demo-Daten sind frei erfunden. Tracking-Tagebuch, kein Medizinprodukt.</p>
+              <pre class="code" id="sample-json"></pre>
+            </section>
+            <section class="card">
+              <h2>iOS-Kurzbefehl einrichten</h2>
+              <ol class="steps">
+                <li>PC und iPhone im selben WLAN verbinden. API mit gesetztem <code>DAILY_PLANNER_IMPORT_TOKEN</code> und <code>ASPNETCORE_URLS=http://0.0.0.0:5180</code> starten.</li>
+                <li>In der Kurzbefehle-App einen neuen Kurzbefehl anlegen.</li>
+                <li>Aktion „Health-Samples suchen“ (Find Health Samples): Typ Schlafanalyse, Zeitraum letzte Nacht, Werte der Schlafphasen bzw. „Asleep“.</li>
+                <li>Dauer in Minuten bilden (Summe aus Enddatum minus Startdatum) und mit der Aktion „Text“ ein JSON bauen, das wie das Beispiel aussieht (Datum = heutiges Datum).</li>
+                <li>Aktion „Inhalte von URL abrufen“: POST auf <code>http://&lt;PC-IP&gt;:5180/api/sleep/import</code>, Header <code>Content-Type: application/json</code> und <code>X-Import-Token: DEIN_TOKEN</code>, Anfrageinhalt = JSON.</li>
+                <li>Optional im selben JSON <code>steps</code>, <code>activeMinutes</code>, <code>restingHr</code> und <code>weightKg</code> mitsenden. Kurzbefehl testen und z. B. per Automation „Beim Schlaf-Wecken“ starten.</li>
+              </ol>
+              <p class="muted small">Der Import nutzt standardmäßig das erste Konto. Bei mehreren Konten optional Header <code>X-Planner-User: &lt;benutzername&gt;</code> mitsenden. Aktionsnamen können je nach iOS-Version leicht abweichen. Beispiel-JSON: <span id="sample-hint"></span></p>
+            </section>
+            <section class="card">
+              <h2>export.xml aus Apple Health</h2>
+              <p class="muted small">Die Datei kann sehr groß sein (Apple-Export oft weit über 8 MB; Upload-Limit standardmäßig 8 MB). Gelesen werden nur Schlaf-Records (<code>SleepAnalysis</code>) sowie <code>StepCount</code> (Summe pro Tag) und <code>RestingHeartRate</code> (Durchschnitt pro Tag). Alle anderen Records werden ignoriert.</p>
+              <form id="xml-form" class="xml-form">
+                <input type="file" id="xml-file" accept=".xml,application/xml,text/xml" required>
+                <label>Import-Token
+                  <input type="password" id="xml-token" autocomplete="off" placeholder="DAILY_PLANNER_IMPORT_TOKEN">
+                </label>
+                <button type="submit" class="btn primary">Hochladen</button>
+              </form>
+              <pre id="xml-result" class="code" hidden></pre>
+            </section>
+            <section class="card">
+              <h2>Schlaf manuell eintragen</h2>
+              <form id="sleep-manual-form" class="sleep-manual">
+                <label>Datum <input type="date" id="sleep-date" required></label>
+                <label>Stunden <input type="number" id="sleep-hours" min="0" max="24" step="1" value="7"></label>
+                <label>Minuten <input type="number" id="sleep-minutes" min="0" max="59" step="5" value="30"></label>
+                <button type="submit" class="btn primary">Schlaf speichern</button>
+              </form>
+              <p id="sleep-manual-note" class="muted small"></p>
+            </section>
+            <section class="card">
+              <h2>Daten exportieren</h2>
+              <p class="muted small">Lädt alle Aufgaben, Boxen, Schlaf-, Health-, Check-in-, Tagebuch- und Lebensrad-Daten deines Kontos als JSON-Datei herunter.</p>
+              <a class="btn primary" href="/api/export" download>JSON herunterladen</a>
+            </section>
+          </div>
+        </section>
+      </main>
     </div>
-    <button type="button" class="profile-pill" id="profile-btn" aria-label="Profil und Einstellungen">
-      <span class="avatar" id="avatar-initial">?</span>
-      <span class="profile-name" id="header-name"></span>
-    </button>
-  </header>
+  </div>
 
-  <main id="main" hidden>
-    <!-- START / DASHBOARD -->
-    <section id="view-start" class="view" hidden>
-      <section class="hero-card" id="start-hero"></section>
-      <div class="dash-grid" id="start-dashboard">
-        <section class="card dash-card" id="start-card-today">
-          <h2>Heute im Fokus</h2>
-          <div id="start-today"></div>
-        </section>
-        <section class="card dash-card" id="start-card-tasks">
-          <h2>Aufgaben · 7 Tage</h2>
-          <div id="start-tasks-chart" class="chart"></div>
-        </section>
-        <section class="card dash-card" id="start-card-sleep">
-          <h2>Schlaf · 7 Tage</h2>
-          <div id="start-sleep-chart" class="chart"></div>
-        </section>
-        <section class="card dash-card" id="start-card-health">
-          <h2>Health · 7 Tage</h2>
-          <div id="start-health"></div>
-        </section>
-        <section class="card dash-card" id="start-card-mood">
-          <h2>Stimmung &amp; Energie</h2>
-          <div id="start-mood-chart"></div>
-        </section>
-        <section class="card dash-card" id="start-card-habits">
-          <h2>Boxen · diese Woche</h2>
-          <div id="start-habits"></div>
-        </section>
-        <section class="card dash-card span-2" id="start-card-ai">
-          <h2>Dein KI-Coach</h2>
-          <p class="muted small">Lass dir aus deinen Daten ein kurzes Briefing für heute erstellen. Läuft lokal über Ollama.</p>
-          <div class="form-actions">
-            <button type="button" class="btn primary" id="start-ai-briefing">✨ Tages-Briefing starten</button>
-            <span class="muted small" id="start-ai-status"></span>
-          </div>
-        </section>
-      </div>
-    </section>
-
-    <!-- TAG -->
-    <section id="view-day" class="view" hidden>
-      <div class="datebar card">
-        <button type="button" class="icon-btn" id="day-prev" aria-label="Vorheriger Tag">‹</button>
-        <input type="date" id="day-date" aria-label="Datum">
-        <button type="button" class="icon-btn" id="day-next" aria-label="Nächster Tag">›</button>
-        <button type="button" class="btn ghost" id="day-today">Heute</button>
-      </div>
-      <p class="notice" id="day-focus-empty" hidden>
-        In deinem Profil sind gerade keine Tagesbereiche aktiv. Passe sie in den Einstellungen an.
-        <button type="button" class="btn ghost small-btn" id="day-focus-edit">Bereiche anpassen</button>
-      </p>
-
-      <section class="card" id="day-tasks" data-module="tasks">
-        <h2>Aufgaben</h2>
-        <form id="task-form" class="row">
-          <input type="text" id="task-input" placeholder="Neue Aufgabe" maxlength="200" autocomplete="off" required>
-          <button type="submit" class="btn primary">Hinzufügen</button>
-        </form>
-        <ul id="task-list" class="list"></ul>
-        <p id="task-empty" class="muted small" hidden>Noch keine Aufgaben für diesen Tag.</p>
-      </section>
-
-      <section class="card" id="day-habits" data-module="habits">
-        <h2>Tages-Boxen</h2>
-        <div id="habit-list" class="habit-grid"></div>
-        <p id="habit-empty" class="muted small" hidden>Noch keine Boxen angelegt.</p>
-        <form id="habit-form" class="row">
-          <input type="text" id="habit-input" placeholder="Neue Box, z. B. Wasser trinken" maxlength="80" autocomplete="off" required>
-          <button type="submit" class="btn ghost">Box anlegen</button>
-        </form>
-      </section>
-
-      <section class="card" id="day-sleep" data-module="sleep">
-        <h2>Schlaf</h2>
-        <div id="sleep-card"></div>
-      </section>
-
-      <section class="card" id="day-health" data-module="health">
-        <h2>Health</h2>
-        <p class="muted small">Schritte, Wasser, Bewegung – optional Ruhepuls und Gewicht. Leere Felder ändern nichts.</p>
-        <form id="health-form" class="health-form">
-          <label>Schritte
-            <input type="number" id="health-steps" min="0" max="200000" step="1" inputmode="numeric" placeholder="z. B. 8000">
-          </label>
-          <label>Wasser (ml)
-            <span class="water-row">
-              <input type="number" id="health-water" min="0" max="10000" step="50" inputmode="numeric" placeholder="0">
-              <button type="button" class="btn ghost" id="water-plus">+250 ml</button>
-            </span>
-          </label>
-          <label>Bewegung (min)
-            <input type="number" id="health-active" min="0" max="1440" step="1" inputmode="numeric" placeholder="z. B. 30">
-          </label>
-          <label>Ruhepuls (optional)
-            <input type="number" id="health-rhr" min="20" max="250" step="1" inputmode="numeric" placeholder="z. B. 58">
-          </label>
-          <label>Gewicht kg (optional)
-            <input type="number" id="health-weight" min="20" max="400" step="0.1" inputmode="decimal" placeholder="z. B. 74,5">
-          </label>
-          <div class="form-actions">
-            <button type="submit" class="btn primary">Health speichern</button>
-            <span id="health-note" class="muted small"></span>
-          </div>
-        </form>
-      </section>
-
-      <section class="card" id="day-checkin" data-module="checkin">
-        <h2>Check-in</h2>
-        <form id="checkin-form">
-          <div id="checkin-scales"></div>
-          <label class="block">Notiz / Reflexion
-            <textarea id="checkin-reflection" rows="3" maxlength="2000" placeholder="Wie war der Tag? Was hat geholfen?"></textarea>
-          </label>
-          <div class="form-actions">
-            <button type="submit" class="btn primary">Check-in speichern</button>
-            <span id="checkin-note" class="muted small"></span>
-          </div>
-        </form>
-      </section>
-    </section>
-
-    <!-- WOCHE -->
-    <section id="view-week" class="view" hidden>
-      <div class="datebar card">
-        <button type="button" class="icon-btn" id="week-prev" aria-label="Vorherige Woche">‹</button>
-        <strong id="week-label" class="week-label"></strong>
-        <button type="button" class="icon-btn" id="week-next" aria-label="Nächste Woche">›</button>
-        <button type="button" class="btn ghost" id="week-current">Diese Woche</button>
-      </div>
-      <div id="week-tiles" class="tiles"></div>
-      <section class="card" id="week-habits" data-module="habits">
-        <h2>Boxen Mo–So</h2>
-        <div class="table-wrap"><table id="habit-matrix" class="matrix"></table></div>
-        <p id="habit-matrix-empty" class="muted small" hidden>Noch keine Boxen angelegt.</p>
-      </section>
-      <section class="card" id="week-sleep" data-module="sleep">
-        <h2>Schlaf pro Nacht</h2>
-        <div id="chart-sleep" class="chart"></div>
-      </section>
-      <section class="card" id="week-health" data-module="health">
-        <h2>Schritte &amp; Wasser</h2>
-        <div id="chart-steps" class="chart"></div>
-        <div id="chart-water" class="chart"></div>
-      </section>
-      <section class="card" id="week-tasks" data-module="tasks">
-        <h2>Offene Aufgaben</h2>
-        <ul id="week-open-tasks" class="list"></ul>
-        <p id="week-open-empty" class="muted small" hidden>Keine offenen Aufgaben in dieser Woche.</p>
-      </section>
-    </section>
-
-    <!-- MENTAL -->
-    <section id="view-mental" class="view" hidden>
-      <p class="notice">Persönliches Wohlfühl-Tagebuch – kein Medizinprodukt, keine Diagnose und kein Ersatz für ärztlichen Rat.</p>
-      <section class="card">
-        <h2>Schlaf &amp; Stimmung</h2>
-        <div id="trend-card"></div>
-      </section>
-      <section class="card">
-        <h2>Check-in-Verlauf (30 Tage)</h2>
-        <div id="mental-history" class="history"></div>
-      </section>
-    </section>
-
-    <!-- KI -->
-    <section id="view-ai" class="view" hidden>
-      <p class="notice">Lokale Life-Planner-KI über Ollama: Deine Planer-Daten gehen nur an die Ollama-Instanz auf deinem PC – keine Cloud, kein Konto, kein API-Schlüssel. Persönlicher Coach, kein Medizinprodukt.</p>
-      <section class="card">
-        <h2>KI-Status</h2>
-        <div id="ai-status" class="ai-status muted small">Prüfe lokale KI …</div>
-        <button type="button" class="btn ghost" id="ai-refresh">Status neu prüfen</button>
-      </section>
-      <section class="card">
-        <h2>Life-Planner-KI</h2>
-        <p class="muted small">Fragt die lokale KI zu Aufgaben, Boxen, Schlaf, Health und Check-ins. Der Verlauf bleibt nur in dieser geöffneten Seite.</p>
-        <div class="ai-controls">
-          <label>Datum
-            <input type="date" id="ai-date" aria-label="Datum für die KI">
-          </label>
-          <div class="row ai-presets">
-            <button type="button" class="btn ghost" id="ai-briefing" disabled>Tages-Briefing</button>
-            <button type="button" class="btn ghost" id="ai-week" disabled>Wochen-Rückblick</button>
-            <button type="button" class="btn ghost" id="ai-clear">Neu</button>
-          </div>
-        </div>
-        <div id="ai-log" class="ai-log" aria-live="polite"></div>
-        <p id="ai-empty" class="muted small">Noch kein Gespräch. Starte mit einem Briefing oder stelle eine Frage.</p>
-        <form id="ai-form" class="ai-form">
-          <label class="block" for="ai-input">Frage an die lokale KI</label>
-          <textarea id="ai-input" rows="2" maxlength="1000" placeholder="z. B. Was soll ich heute zuerst machen?" disabled></textarea>
-          <div class="form-actions">
-            <button type="submit" class="btn primary" id="ai-send" disabled>Senden</button>
-            <span id="ai-note" class="muted small"></span>
-          </div>
-        </form>
-      </section>
-    </section>
-
-    <!-- PROFIL & EINSTELLUNGEN -->
-    <section id="view-profile" class="view" hidden>
-      <section class="card">
-        <div class="profile-head">
-          <span class="avatar big" id="profile-initial">?</span>
-          <div>
-            <h2>Dein Profil</h2>
-            <p class="muted small">Angemeldet als <strong id="profile-username"></strong></p>
-          </div>
-        </div>
-        <form id="profile-form">
-          <label class="field">Anzeigename
-            <input type="text" id="profile-name" maxlength="40" autocomplete="given-name" required>
-          </label>
-          <label class="field">Dein Ziel
-            <input type="text" id="profile-goal" maxlength="200" placeholder="Was möchtest du gerade erreichen?">
-          </label>
-          <fieldset class="fieldset">
-            <legend>Deine Bereiche</legend>
-            <p class="muted small">Diese Bereiche erscheinen in Tag, Woche und Start.</p>
-            <div id="profile-modules" class="module-grid"></div>
-          </fieldset>
-          <fieldset class="fieldset">
-            <legend>Akzentfarbe</legend>
-            <div id="profile-accents" class="swatches"></div>
-          </fieldset>
-          <fieldset class="fieldset">
-            <legend>Design</legend>
-            <div id="profile-themes" class="theme-options"></div>
-          </fieldset>
-          <p id="profile-error" class="form-error" role="alert" hidden></p>
-          <div class="form-actions">
-            <button type="submit" class="btn primary" id="profile-save">Änderungen speichern</button>
-            <button type="button" class="btn ghost" id="profile-back">Zurück</button>
-          </div>
-        </form>
-      </section>
-      <section class="card">
-        <h2>Konto &amp; Daten</h2>
-        <p class="muted small">Dein Konto und deine Planner-Daten liegen nur lokal auf diesem PC. Passwort nur als Hash, keine E-Mail, keine Cloud. Beim Abmelden bleiben deine Daten gespeichert.</p>
-        <button type="button" class="btn danger-ghost" id="profile-logout">Abmelden</button>
-      </section>
-    </section>
-
-    <!-- SETUP -->
-    <section id="view-setup" class="view" hidden>
-      <section class="card">
-        <h2>Import &amp; Setup</h2>
-        <p class="muted small">Alle Daten bleiben in deiner lokalen SQLite-Datei auf deinem PC. Demo-Daten sind frei erfunden. Tracking-Tagebuch, kein Medizinprodukt.</p>
-        <pre class="code" id="sample-json"></pre>
-      </section>
-      <section class="card">
-        <h2>iOS-Kurzbefehl einrichten</h2>
-        <ol class="steps">
-          <li>PC und iPhone im selben WLAN verbinden. API mit gesetztem <code>DAILY_PLANNER_IMPORT_TOKEN</code> und <code>ASPNETCORE_URLS=http://0.0.0.0:5180</code> starten.</li>
-          <li>In der Kurzbefehle-App einen neuen Kurzbefehl anlegen.</li>
-          <li>Aktion „Health-Samples suchen“ (Find Health Samples): Typ Schlafanalyse, Zeitraum letzte Nacht, Werte der Schlafphasen bzw. „Asleep“.</li>
-          <li>Dauer in Minuten bilden (Summe aus Enddatum minus Startdatum) und mit der Aktion „Text“ ein JSON bauen, das wie das Beispiel aussieht (Datum = heutiges Datum).</li>
-          <li>Aktion „Inhalte von URL abrufen“: POST auf <code>http://&lt;PC-IP&gt;:5180/api/sleep/import</code>, Header <code>Content-Type: application/json</code> und <code>X-Import-Token: DEIN_TOKEN</code>, Anfrageinhalt = JSON.</li>
-          <li>Optional im selben JSON <code>steps</code>, <code>activeMinutes</code>, <code>restingHr</code> und <code>weightKg</code> mitsenden. Kurzbefehl testen und z. B. per Automation „Beim Schlaf-Wecken“ starten.</li>
-        </ol>
-        <p class="muted small">Der Import nutzt standardmäßig das erste Konto. Bei mehreren Konten optional Header <code>X-Planner-User: &lt;benutzername&gt;</code> mitsenden. Aktionsnamen können je nach iOS-Version leicht abweichen. Beispiel-JSON: <span id="sample-hint"></span></p>
-      </section>
-      <section class="card">
-        <h2>export.xml aus Apple Health</h2>
-        <p class="muted small">Die Datei kann sehr groß sein (Apple-Export oft weit über 8 MB; Upload-Limit standardmäßig 8 MB). Gelesen werden nur Schlaf-Records (<code>SleepAnalysis</code>) sowie <code>StepCount</code> (Summe pro Tag) und <code>RestingHeartRate</code> (Durchschnitt pro Tag). Alle anderen Records werden ignoriert.</p>
-        <form id="xml-form" class="xml-form">
-          <input type="file" id="xml-file" accept=".xml,application/xml,text/xml" required>
-          <label>Import-Token
-            <input type="password" id="xml-token" autocomplete="off" placeholder="DAILY_PLANNER_IMPORT_TOKEN">
-          </label>
-          <button type="submit" class="btn primary">Hochladen</button>
-        </form>
-        <pre id="xml-result" class="code" hidden></pre>
-      </section>
-      <section class="card">
-        <h2>Schlaf manuell eintragen</h2>
-        <form id="sleep-manual-form" class="sleep-manual">
-          <label>Datum <input type="date" id="sleep-date" required></label>
-          <label>Stunden <input type="number" id="sleep-hours" min="0" max="24" step="1" value="7"></label>
-          <label>Minuten <input type="number" id="sleep-minutes" min="0" max="59" step="5" value="30"></label>
-          <button type="submit" class="btn primary">Schlaf speichern</button>
-        </form>
-        <p id="sleep-manual-note" class="muted small"></p>
-      </section>
-      <section class="card">
-        <h2>Daten exportieren</h2>
-        <p class="muted small">Lädt alle Aufgaben, Boxen, Schlaf-, Health- und Check-in-Daten deines Kontos als JSON-Datei herunter.</p>
-        <a class="btn primary" href="/api/export" download>JSON herunterladen</a>
-      </section>
-    </section>
-  </main>
-
-  <nav class="tabbar" id="tabbar" aria-label="Bereiche" hidden>
-    <button type="button" data-tab="start" id="tab-start"><span class="tab-ico" aria-hidden="true">✦</span>Start</button>
-    <button type="button" data-tab="day" id="tab-day"><span class="tab-ico" aria-hidden="true">☀️</span>Tag</button>
-    <button type="button" data-tab="week" id="tab-week"><span class="tab-ico" aria-hidden="true">📊</span>Woche</button>
-    <button type="button" data-tab="mental" id="tab-mental"><span class="tab-ico" aria-hidden="true">💚</span>Mental</button>
-    <button type="button" data-tab="ai" id="tab-ai"><span class="tab-ico" aria-hidden="true">✨</span>KI</button>
-    <button type="button" data-tab="setup" id="tab-setup"><span class="tab-ico" aria-hidden="true">📥</span>Import</button>
-  </nav>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script src="/app.js" defer></script>
 </body>

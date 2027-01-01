@@ -263,12 +263,60 @@ priv.MapPut("/habits/{id:long}/log", (HttpContext ctx, long id, HabitLogRequest?
 priv.MapPut("/checkins/{date}", (HttpContext ctx, string date, CheckinRequest? req) =>
 {
     if (!ImportRules.TryParseDate(date, out var day)) return BadDate();
-    if (req?.Mood is not int mood || req.Energy is not int energy || req.Stress is not int stress)
-        return Error("mood, energy und stress sind erforderlich (1 bis 5).");
-    if (mood is < 1 or > 5 || energy is < 1 or > 5 || stress is < 1 or > 5) return Error("mood, energy und stress müssen zwischen 1 und 5 liegen.");
-    var reflection = string.IsNullOrWhiteSpace(req.Reflection) ? null : req.Reflection.Trim();
-    if (reflection is { Length: > 2000 }) return Error("Reflexion darf höchstens 2000 Zeichen lang sein.");
-    return Results.Ok(Store(ctx).SaveCheckin(day, mood, energy, stress, reflection));
+    var validation = CheckinValidator.Validate(req?.Mood, req?.Energy, req?.Stress, req?.Reflection, req?.Motivation, req?.Calmness, req?.Emotions, req?.Gratitude);
+    if (validation.Error is not null) return Error(validation.Error);
+    var value = validation.Value!;
+    return Results.Ok(Store(ctx).SaveCheckin(day, value.Mood, value.Energy, value.Stress, value.Reflection, value.Motivation, value.Calmness, value.Emotions, value.Gratitude));
+});
+
+// ---------- Tagebuch ----------
+
+priv.MapGet("/journal", (HttpContext ctx, int? days, string? q) =>
+{
+    var query = (q ?? string.Empty).Trim();
+    if (query.Length > 100) return Error("Suchbegriff darf höchstens 100 Zeichen lang sein.");
+    var count = Math.Clamp(days ?? 90, 1, 3650);
+    return Results.Ok(Store(ctx).GetJournal(DateOnly.FromDateTime(DateTime.Now), count, query));
+});
+
+priv.MapGet("/journal/{id:long}", (HttpContext ctx, long id) =>
+{
+    var entry = Store(ctx).GetJournalEntry(id);
+    return entry is null ? Results.NotFound() : Results.Ok(entry);
+});
+
+priv.MapPost("/journal", (HttpContext ctx, JournalRequest? req) =>
+{
+    var validation = JournalValidator.Validate(req?.Date, req?.Title, req?.Body, req?.Mood, req?.Tags, req?.Prompt);
+    if (validation.Error is not null) return Error(validation.Error);
+    return Results.Json(Store(ctx).AddJournalEntry(validation.Value!), statusCode: 201);
+});
+
+priv.MapPut("/journal/{id:long}", (HttpContext ctx, long id, JournalRequest? req) =>
+{
+    var validation = JournalValidator.Validate(req?.Date, req?.Title, req?.Body, req?.Mood, req?.Tags, req?.Prompt);
+    if (validation.Error is not null) return Error(validation.Error);
+    var entry = Store(ctx).UpdateJournalEntry(id, validation.Value!);
+    return entry is null ? Results.NotFound() : Results.Ok(entry);
+});
+
+priv.MapDelete("/journal/{id:long}", (HttpContext ctx, long id) =>
+    Store(ctx).DeleteJournalEntry(id) ? Results.NoContent() : Results.NotFound());
+
+// ---------- Lebensrad ----------
+
+priv.MapGet("/life-areas", (HttpContext ctx) =>
+{
+    var snapshots = Store(ctx).GetLifeAreaSnapshots(6);
+    return Results.Ok(new { latest = snapshots.FirstOrDefault(), history = snapshots });
+});
+
+priv.MapPut("/life-areas/{date}", (HttpContext ctx, string date, LifeAreasRequest? req) =>
+{
+    if (!ImportRules.TryParseDate(date, out var day)) return BadDate();
+    var (scores, error) = LifeAreaValidator.Validate(req?.Scores);
+    if (error is not null || scores is null) return Error(error ?? "Ungültige Werte.");
+    return Results.Ok(Store(ctx).SaveLifeAreas(day, scores));
 });
 
 priv.MapGet("/mental", (HttpContext ctx, int? days) =>
@@ -313,7 +361,16 @@ priv.MapPost("/ai/chat", async (HttpContext ctx, AiChatRequest? req, OllamaClien
     if (validation.Error is not null) return Error(validation.Error);
 
     var store = Store(ctx);
-    var context = AiPromptBuilder.BuildContext(day, store.GetDay(day), store.GetWeek(day, today), store.GetMental(day, 30));
+    JournalEntry? focusEntry = null;
+    if (req?.JournalEntryId is long entryId)
+    {
+        focusEntry = store.GetJournalEntry(entryId);
+        if (focusEntry is null) return Results.Json(new { error = "Tagebucheintrag nicht gefunden." }, statusCode: 404);
+    }
+
+    var journal = store.GetJournalEntries(day.AddDays(-13), day);
+    var lifeAreas = store.GetLatestLifeAreas();
+    var context = AiPromptBuilder.BuildContext(day, store.GetDay(day), store.GetWeek(day, today), store.GetMental(day, 30), journal, lifeAreas, focusEntry);
     try
     {
         var answer = await ai.ChatAsync(AiPromptBuilder.SystemPrompt + "\n\n" + context, validation.Messages!, ctx.RequestAborted);

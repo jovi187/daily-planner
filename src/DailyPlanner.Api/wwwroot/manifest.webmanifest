@@ -1,7 +1,7 @@
 {
   "name": "Daily Planner",
   "short_name": "Planner",
-  "description": "Lokaler Daily Planner mit Konto, persönlichem Onboarding, Aufgaben, Gewohnheiten, Schlaf- und Health-Tracker sowie KI-Coach über Ollama. Persönliches Tagebuch, kein Medizinprodukt.",
+  "description": "Lokaler Life Tracker für Desktop: Tagebuch mit Schreibimpulsen, Stimmung, Gefühle und Dankbarkeit, Mental-Zentrum mit Lebensrad und Atem-Pause, Schlaf- und Health-Tracker sowie lokaler KI-Coach über Ollama. Persönliches Tagebuch, kein Medizinprodukt.",
   "lang": "de",
   "start_url": "/",
   "scope": "/",
