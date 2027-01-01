@@ -96,7 +96,13 @@
     const text = await res.text();
     let data = null;
     if (text) { try { data = JSON.parse(text); } catch { data = null; } }
-    if (!res.ok) throw new Error((data && data.error) || `Anfrage fehlgeschlagen (${res.status})`);
+    if (!res.ok) {
+      if (res.status === 401 && state.session && !path.startsWith('/api/auth/')) {
+        state.session = null;
+        showAuth('login', 'Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.');
+      }
+      throw new Error((data && data.error) || `Anfrage fehlgeschlagen (${res.status})`);
+    }
     return data;
   }
 
@@ -105,13 +111,603 @@
 
   // ---------- State ----------
   const state = {
-    tab: 'day',
+    view: 'auth',
+    authMode: 'login',
+    session: null,
+    tab: 'start',
     day: todayStr(),
     weekStart: mondayOf(todayStr()),
     selected: { mood: null, energy: null, stress: null },
     healthBaseline: {},
-    ai: { date: todayStr(), messages: [], busy: false, available: false },
+    ai: { date: todayStr(), messages: [], busy: false, available: false, pendingBriefing: false },
+    onboarding: { step: 1, data: { displayName: '', goal: '', focusAreas: [], accent: 'teal', theme: 'auto' }, error: '', saving: false },
+    profileDraft: { focusAreas: [], accent: 'teal', theme: 'auto' },
   };
+
+  const MODULES = [
+    { key: 'tasks', icon: '✅', label: 'Aufgaben', desc: 'Tagesaufgaben planen und abhaken' },
+    { key: 'habits', icon: '🔁', label: 'Tages-Boxen', desc: 'Gewohnheiten sichtbar machen' },
+    { key: 'sleep', icon: '🌙', label: 'Schlaf', desc: 'Schlafdauer und Phasen im Blick' },
+    { key: 'health', icon: '💧', label: 'Health', desc: 'Schritte, Wasser und Bewegung' },
+    { key: 'checkin', icon: '💚', label: 'Check-in', desc: 'Stimmung, Energie und Stress' },
+    { key: 'ai', icon: '✨', label: 'KI-Coach', desc: 'Lokale Briefings und Fragen' },
+  ];
+
+  const ACCENTS = {
+    teal: { label: 'Teal', light: { accent: '#0f766e', accent2: '#14b8a6', soft: '#ccfbf1', ink: '#115e59', glow: 'rgba(20, 184, 166, 0.22)' }, dark: { accent: '#2dd4bf', accent2: '#5eead4', soft: 'rgba(45, 212, 191, 0.14)', ink: '#99f6e4', glow: 'rgba(45, 212, 191, 0.18)' } },
+    violet: { label: 'Violett', light: { accent: '#6d28d9', accent2: '#8b5cf6', soft: '#ede9fe', ink: '#5b21b6', glow: 'rgba(139, 92, 246, 0.22)' }, dark: { accent: '#a78bfa', accent2: '#c4b5fd', soft: 'rgba(167, 139, 250, 0.16)', ink: '#ddd6fe', glow: 'rgba(167, 139, 250, 0.18)' } },
+    coral: { label: 'Koralle', light: { accent: '#e11d48', accent2: '#fb7185', soft: '#ffe4e6', ink: '#9f1239', glow: 'rgba(251, 113, 133, 0.22)' }, dark: { accent: '#fb7185', accent2: '#fda4af', soft: 'rgba(251, 113, 133, 0.16)', ink: '#fecdd3', glow: 'rgba(251, 113, 133, 0.18)' } },
+    ocean: { label: 'Ozean', light: { accent: '#0369a1', accent2: '#0ea5e9', soft: '#e0f2fe', ink: '#075985', glow: 'rgba(14, 165, 233, 0.22)' }, dark: { accent: '#38bdf8', accent2: '#7dd3fc', soft: 'rgba(56, 189, 248, 0.16)', ink: '#bae6fd', glow: 'rgba(56, 189, 248, 0.18)' } },
+    amber: { label: 'Sonne', light: { accent: '#b45309', accent2: '#f59e0b', soft: '#fef3c7', ink: '#92400e', glow: 'rgba(245, 158, 11, 0.24)' }, dark: { accent: '#fbbf24', accent2: '#fcd34d', soft: 'rgba(251, 191, 36, 0.16)', ink: '#fde68a', glow: 'rgba(251, 191, 36, 0.18)' } },
+  };
+
+  const THEMES = [
+    { key: 'auto', icon: '🌗', label: 'Automatisch', desc: 'Folgt deinem System' },
+    { key: 'light', icon: '☀️', label: 'Hell', desc: 'Klar und freundlich' },
+    { key: 'dark', icon: '🌙', label: 'Dunkel', desc: 'Abends angenehm' },
+  ];
+
+  const GOAL_IDEAS = ['Besser schlafen', 'Mehr bewegen', 'Weniger Stress', 'Aufgaben im Griff', 'Mehr Wasser trinken', 'Achtsamer werden'];
+  const BRIEFING_PROMPT = 'Erstelle ein kurzes Tages-Briefing für den gewählten Tag: Was steht an, was ist erledigt, und was sind 1 bis 3 konkrete nächste Schritte?';
+  const WEEK_PROMPT = 'Erstelle einen Wochen-Rückblick für die angezeigte Woche: Nenne Muster bei Schlaf, Aufgaben, Boxen und Stimmung und gib 1 bis 3 realistische Vorschläge für die nächste Woche.';
+
+  // ---------- Design / Personalisierung ----------
+  function resolveTheme(mode) {
+    if (mode === 'light' || mode === 'dark') return mode;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  function applyAppearance(profile) {
+    const accentKey = profile && ACCENTS[profile.accent] ? profile.accent : 'teal';
+    const mode = profile && ['auto', 'light', 'dark'].includes(profile.theme) ? profile.theme : 'auto';
+    const theme = resolveTheme(mode);
+    const palette = ACCENTS[accentKey][theme];
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.dataset.accent = accentKey;
+    root.style.setProperty('--accent', palette.accent);
+    root.style.setProperty('--accent-2', palette.accent2);
+    root.style.setProperty('--accent-soft', palette.soft);
+    root.style.setProperty('--accent-ink', palette.ink);
+    root.style.setProperty('--accent-glow', palette.glow);
+    const meta = $('theme-color-meta');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1220' : palette.accent);
+  }
+
+  function applyDefaultAppearance() { applyAppearance({ accent: 'teal', theme: 'auto' }); }
+
+  function initThemeWatcher() {
+    if (!window.matchMedia) return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const handler = () => {
+      if (state.view === 'onboarding') applyAppearance(state.onboarding.data);
+      else if (state.view === 'app' && state.session) applyAppearance(state.session.profile);
+      else applyDefaultAppearance();
+    };
+    if (media.addEventListener) media.addEventListener('change', handler);
+    else if (media.addListener) media.addListener(handler);
+  }
+
+  function hasFocus(key) {
+    const areas = state.session && state.session.profile ? state.session.profile.focusAreas : null;
+    return Array.isArray(areas) && areas.includes(key);
+  }
+
+  function applyFocusAreas() {
+    for (const module of MODULES) {
+      document.querySelectorAll(`[data-module="${module.key}"]`).forEach((node) => { node.hidden = !hasFocus(module.key); });
+    }
+    const mentalTab = $('tab-mental');
+    if (mentalTab) mentalTab.hidden = !hasFocus('checkin');
+    const aiTab = $('tab-ai');
+    if (aiTab) aiTab.hidden = !hasFocus('ai');
+    $('day-focus-empty').hidden = ['tasks', 'habits', 'sleep', 'health', 'checkin'].some(hasFocus);
+  }
+
+  function fmtLongDate(date) {
+    try { return new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date); }
+    catch { return dateToStr(date); }
+  }
+
+  function greetingFor(date = new Date()) {
+    const hour = date.getHours();
+    if (hour < 5) return 'Gute Nacht';
+    if (hour < 11) return 'Guten Morgen';
+    if (hour < 18) return 'Hallo';
+    return 'Guten Abend';
+  }
+
+  // ---------- Anmeldung / Konto ----------
+  function setBodyMode(mode) {
+    state.view = mode;
+    document.body.classList.toggle('auth-mode', mode !== 'app');
+    $('auth-screen').hidden = mode !== 'auth';
+    $('onboarding-screen').hidden = mode !== 'onboarding';
+    $('app-header').hidden = mode !== 'app';
+    $('main').hidden = mode !== 'app';
+    $('tabbar').hidden = mode !== 'app';
+    window.scrollTo(0, 0);
+  }
+
+  function showAuth(mode = 'login', message = '') {
+    state.authMode = mode === 'register' ? 'register' : 'login';
+    setBodyMode('auth');
+    applyDefaultAppearance();
+    const registering = state.authMode === 'register';
+    $('auth-title').textContent = registering ? 'Konto erstellen' : 'Willkommen zurück';
+    $('auth-subtitle').textContent = registering ? 'Starte deinen persönlichen Planner. Alles bleibt lokal auf diesem PC.' : 'Melde dich mit deinem lokalen Konto an.';
+    $('auth-submit').textContent = registering ? 'Konto erstellen' : 'Anmelden';
+    $('auth-toggle').textContent = registering ? 'Lieber anmelden' : 'Jetzt registrieren';
+    $('auth-repeat-row').hidden = !registering;
+    $('auth-password').setAttribute('autocomplete', registering ? 'new-password' : 'current-password');
+    const errorNode = $('auth-error');
+    errorNode.hidden = !message;
+    errorNode.textContent = message || '';
+    $('auth-form').reset();
+  }
+
+  function showAuthError(message) {
+    const node = $('auth-error');
+    node.textContent = message;
+    node.hidden = false;
+  }
+
+  function toggleAuthMode() {
+    showAuth(state.authMode === 'login' ? 'register' : 'login');
+  }
+
+  async function submitAuth(event) {
+    event.preventDefault();
+    const registering = state.authMode === 'register';
+    const username = $('auth-username').value.trim();
+    const password = $('auth-password').value;
+    $('auth-error').hidden = true;
+    if (!username || !password) { showAuthError('Bitte Benutzername und Passwort eingeben.'); return; }
+    if (registering) {
+      if (password.length < 8) { showAuthError('Das Passwort muss mindestens 8 Zeichen lang sein.'); return; }
+      if (password !== $('auth-repeat').value) { showAuthError('Die Passwörter stimmen nicht überein.'); return; }
+    }
+    const button = $('auth-submit');
+    button.disabled = true;
+    try {
+      const data = await api(registering ? '/api/auth/register' : '/api/auth/login', { method: 'POST', body: { username, password } });
+      $('auth-form').reset();
+      onSession(data);
+    } catch (err) {
+      showAuthError(err instanceof Error ? err.message : 'Das hat nicht geklappt.');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function onSession(data) {
+    state.session = data;
+    state.ai.messages = [];
+    state.ai.date = todayStr();
+    state.ai.pendingBriefing = false;
+    applyAppearance(data.profile);
+    if (!data.profile || !data.profile.onboardingDone) startOnboarding();
+    else enterApp();
+  }
+
+  function updateHeader() {
+    const profile = state.session.profile;
+    const name = profile.displayName || state.session.user.username;
+    $('header-name').textContent = name;
+    $('avatar-initial').textContent = (name.trim()[0] || '?').toUpperCase();
+  }
+
+  function enterApp() {
+    setBodyMode('app');
+    applyAppearance(state.session.profile);
+    applyFocusAreas();
+    updateHeader();
+    $('ai-date').value = state.ai.date;
+    state.ai.available = false;
+    state.ai.busy = false;
+    setAiBusy(false);
+    showTab('start');
+  }
+
+  async function logout() {
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* lokal trotzdem abmelden */ }
+    state.session = null;
+    state.ai.messages = [];
+    state.ai.available = false;
+    state.ai.pendingBriefing = false;
+    state.tab = 'start';
+    showAuth('login');
+  }
+
+  async function bootSession() {
+    try {
+      const data = await api('/api/auth/me');
+      onSession(data);
+    } catch (err) {
+      showAuth('login');
+      if (err instanceof Error && /Server nicht erreichbar/.test(err.message)) showAuthError(err.message);
+    }
+  }
+
+  // ---------- Kennenlernen (Onboarding) ----------
+  const OB_LABELS = ['Hallo', 'Dein Ziel', 'Bereiche', 'Dein Look'];
+
+  function startOnboarding() {
+    const profile = (state.session && state.session.profile) || {};
+    const allKeys = MODULES.map((module) => module.key);
+    state.onboarding = {
+      step: 1,
+      data: {
+        displayName: profile.displayName || state.session.user.username,
+        goal: profile.goal || '',
+        focusAreas: Array.isArray(profile.focusAreas) && profile.focusAreas.length ? allKeys.filter((key) => profile.focusAreas.includes(key)) : allKeys.slice(),
+        accent: ACCENTS[profile.accent] ? profile.accent : 'teal',
+        theme: ['auto', 'light', 'dark'].includes(profile.theme) ? profile.theme : 'auto',
+      },
+      error: '',
+      saving: false,
+    };
+    setBodyMode('onboarding');
+    applyAppearance(state.onboarding.data);
+    renderOnboarding();
+  }
+
+  function moduleCards(selected, onToggle) {
+    return el('div', { class: 'module-grid' }, MODULES.map((module) => {
+      const on = selected.includes(module.key);
+      return el('button', {
+        type: 'button', class: `module-card ${on ? 'on' : ''}`, 'aria-pressed': String(on),
+        onclick: () => onToggle(module.key),
+      },
+      el('span', { class: 'module-ico', 'aria-hidden': 'true', text: module.icon }),
+      el('span', { class: 'module-text' }, el('strong', { text: module.label }), el('span', { class: 'muted small', text: module.desc })),
+      el('span', { class: 'module-check', 'aria-hidden': 'true', text: on ? '✓' : '' }));
+    }));
+  }
+
+  function toggleFocus(list, key) {
+    if (list.includes(key)) return list.filter((item) => item !== key);
+    return MODULES.map((module) => module.key).filter((item) => item === key || list.includes(item));
+  }
+
+  function swatchButtons(selected, onPick) {
+    return el('div', { class: 'swatches' }, Object.entries(ACCENTS).map(([key, def]) => el('button', {
+      type: 'button', class: `swatch ${selected === key ? 'on' : ''}`, 'aria-label': `Akzentfarbe ${def.label}`, 'aria-pressed': String(selected === key), title: def.label,
+      style: `--sw1:${def.light.accent};--sw2:${def.light.accent2}`,
+      onclick: () => onPick(key),
+    }, selected === key ? '✓' : '')));
+  }
+
+  function themeButtons(selected, onPick) {
+    return el('div', { class: 'theme-options' }, THEMES.map((theme) => el('button', {
+      type: 'button', class: `theme-card ${selected === theme.key ? 'on' : ''}`, 'aria-pressed': String(selected === theme.key),
+      onclick: () => onPick(theme.key),
+    }, el('span', { class: 'theme-ico', 'aria-hidden': 'true', text: theme.icon }), el('strong', { text: theme.label }), el('span', { class: 'muted small', text: theme.desc }))));
+  }
+
+  function renderOnboarding() {
+    const ob = state.onboarding;
+    const data = ob.data;
+    const progress = clear($('ob-progress'));
+    for (let i = 1; i <= OB_LABELS.length; i++) {
+      progress.append(el('span', { class: `ob-dot ${i === ob.step ? 'active' : ''} ${i < ob.step ? 'done' : ''}` },
+        el('span', { class: 'ob-dot-num', text: String(i) }), el('span', { class: 'ob-dot-label', text: OB_LABELS[i - 1] })));
+    }
+    const wrap = clear($('ob-step'));
+    const art = (emoji) => el('div', { class: 'ob-art', 'aria-hidden': 'true' }, el('span', { text: emoji }));
+    const actions = el('div', { class: 'ob-actions' });
+    if (ob.step > 1) {
+      actions.append(el('button', { type: 'button', class: 'btn ghost', onclick: () => { ob.error = ''; ob.step -= 1; renderOnboarding(); } }, 'Zurück'));
+    }
+    const nextLabel = ob.saving ? 'Speichern …' : (ob.step === OB_LABELS.length ? 'Planer starten' : 'Weiter');
+    actions.append(el('button', { type: 'button', class: 'btn primary', disabled: ob.saving, onclick: onboardingNext }, nextLabel));
+
+    if (ob.step === 1) {
+      wrap.append(art('👋'),
+        el('h2', { text: `Schön, dass du da bist, ${state.session.user.username}!` }),
+        el('p', { class: 'muted', text: 'Lass uns deinen Planner in vier kurzen Schritten auf dich zuschneiden. Wie sollen wir dich nennen?' }),
+        el('label', { class: 'field' }, 'Dein Name',
+          el('input', { type: 'text', id: 'ob-name', maxlength: 40, autocomplete: 'given-name', placeholder: 'z. B. Jonas', value: data.displayName, oninput: (event) => { data.displayName = event.target.value; } })),
+        el('p', { class: 'muted small', text: 'Diesen Namen zeigt der Planner in der Begrüßung.' }),
+        el('p', { class: 'form-error', role: 'alert', hidden: !ob.error, text: ob.error || '' }),
+        actions);
+    } else if (ob.step === 2) {
+      const chips = el('div', { class: 'chip-picker' }, GOAL_IDEAS.map((idea) => el('button', {
+        type: 'button', class: `pick-chip ${data.goal === idea ? 'on' : ''}`, 'aria-pressed': String(data.goal === idea),
+        onclick: () => { data.goal = idea; ob.error = ''; renderOnboarding(); },
+      }, idea)));
+      wrap.append(art('🎯'),
+        el('h2', { text: 'Was möchtest du gerade erreichen?' }),
+        el('p', { class: 'muted', text: 'Ein Ziel reicht. Es erscheint als Motivation auf deinem Start-Dashboard – du kannst es jederzeit ändern.' }),
+        el('label', { class: 'field' }, 'Dein Ziel (optional)',
+          el('input', { type: 'text', id: 'ob-goal', maxlength: 200, placeholder: 'z. B. Mehr Energie im Alltag', value: data.goal, oninput: (event) => { data.goal = event.target.value; } })),
+        el('div', { class: 'chip-picker-label muted small', text: 'Oder wähle eine Idee:' }), chips,
+        el('p', { class: 'form-error', role: 'alert', hidden: !ob.error, text: ob.error || '' }),
+        actions);
+    } else if (ob.step === 3) {
+      wrap.append(art('🧩'),
+        el('h2', { text: 'Was soll dein Planner abdecken?' }),
+        el('p', { class: 'muted', text: 'Wähle die Bereiche, die du sehen möchtest. Ausgeblendete Bereiche verschwinden aus Tag, Woche und Start.' }),
+        moduleCards(data.focusAreas, (key) => { data.focusAreas = toggleFocus(data.focusAreas, key); ob.error = ''; renderOnboarding(); }),
+        el('p', { class: 'form-error', role: 'alert', hidden: !ob.error, text: ob.error || '' }),
+        actions);
+    } else {
+      const preview = el('div', { class: 'look-preview', 'aria-hidden': 'true' },
+        el('div', { class: 'lp-top' }, el('span', { class: 'lp-dot' }), el('span', { class: 'lp-line' }), el('span', { class: 'lp-pill', text: 'Heute' })),
+        el('div', { class: 'lp-body' },
+          el('div', { class: 'lp-ring' }, el('span', { text: '75%' })),
+          el('div', { class: 'lp-bars' }, el('span', { style: 'height:35%' }), el('span', { style: 'height:62%' }), el('span', { style: 'height:48%' }), el('span', { style: 'height:88%' }), el('span', { style: 'height:70%' }), el('span', { style: 'height:95%' }))));
+      wrap.append(art('🎨'),
+        el('h2', { text: 'Dein Look, deine Stimmung' }),
+        el('p', { class: 'muted', text: 'Wähle eine Akzentfarbe und ein Design. Die Vorschau zeigt dir sofort das Ergebnis.' }),
+        el('div', { class: 'fieldset-plain' }, el('span', { class: 'field-legend', text: 'Akzentfarbe' }), swatchButtons(data.accent, (key) => { data.accent = key; applyAppearance(data); renderOnboarding(); })),
+        el('div', { class: 'fieldset-plain' }, el('span', { class: 'field-legend', text: 'Design' }), themeButtons(data.theme, (key) => { data.theme = key; applyAppearance(data); renderOnboarding(); })),
+        preview,
+        el('p', { class: 'form-error', role: 'alert', hidden: !ob.error, text: ob.error || '' }),
+        actions);
+    }
+  }
+
+  async function onboardingNext() {
+    const ob = state.onboarding;
+    const data = ob.data;
+    if (ob.saving) return;
+    ob.error = '';
+    if (ob.step === 1) {
+      data.displayName = data.displayName.trim();
+      if (!data.displayName) { ob.error = 'Bitte gib einen Namen ein.'; renderOnboarding(); return; }
+      if (data.displayName.length > 40) { ob.error = 'Der Name darf höchstens 40 Zeichen lang sein.'; renderOnboarding(); return; }
+    } else if (ob.step === 2) {
+      data.goal = data.goal.trim();
+      if (data.goal.length > 200) { ob.error = 'Das Ziel darf höchstens 200 Zeichen lang sein.'; renderOnboarding(); return; }
+    } else if (ob.step === 3) {
+      if (data.focusAreas.length === 0) { ob.error = 'Bitte wähle mindestens einen Bereich.'; renderOnboarding(); return; }
+    }
+    if (ob.step < OB_LABELS.length) {
+      ob.step += 1;
+      renderOnboarding();
+      window.scrollTo(0, 0);
+      return;
+    }
+    ob.saving = true;
+    renderOnboarding();
+    try {
+      const res = await api('/api/auth/profile', {
+        method: 'PUT',
+        body: { displayName: data.displayName, goal: data.goal, focusAreas: data.focusAreas, accent: data.accent, theme: data.theme, completeOnboarding: true },
+      });
+      state.session = res;
+      ob.saving = false;
+      enterApp();
+      toast(`Willkommen, ${res.profile.displayName}!`);
+    } catch (err) {
+      ob.saving = false;
+      ob.error = err instanceof Error ? err.message : 'Speichern hat nicht geklappt.';
+      renderOnboarding();
+    }
+  }
+
+  // ---------- Profil & Einstellungen ----------
+  function renderProfile() {
+    const profile = state.session.profile;
+    const name = profile.displayName || state.session.user.username;
+    $('profile-username').textContent = state.session.user.username;
+    $('profile-name').value = name;
+    $('profile-goal').value = profile.goal || '';
+    $('profile-initial').textContent = (name.trim()[0] || '?').toUpperCase();
+    state.profileDraft = {
+      focusAreas: MODULES.map((module) => module.key).filter((key) => (profile.focusAreas || []).includes(key)),
+      accent: ACCENTS[profile.accent] ? profile.accent : 'teal',
+      theme: ['auto', 'light', 'dark'].includes(profile.theme) ? profile.theme : 'auto',
+    };
+    $('profile-error').hidden = true;
+    renderProfileChoices();
+  }
+
+  function renderProfileChoices() {
+    const draft = state.profileDraft;
+    clear($('profile-modules')).append(moduleCards(draft.focusAreas, (key) => {
+      draft.focusAreas = toggleFocus(draft.focusAreas, key);
+      renderProfileChoices();
+    }));
+    clear($('profile-accents')).append(swatchButtons(draft.accent, (key) => {
+      draft.accent = key;
+      renderProfileChoices();
+    }));
+    clear($('profile-themes')).append(themeButtons(draft.theme, (key) => {
+      draft.theme = key;
+      renderProfileChoices();
+    }));
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    const errorNode = $('profile-error');
+    errorNode.hidden = true;
+    const displayName = $('profile-name').value.trim();
+    const goal = $('profile-goal').value.trim();
+    if (!displayName) { errorNode.textContent = 'Bitte gib einen Anzeigenamen ein.'; errorNode.hidden = false; return; }
+    if (state.profileDraft.focusAreas.length === 0) { errorNode.textContent = 'Bitte wähle mindestens einen Bereich.'; errorNode.hidden = false; return; }
+    const button = $('profile-save');
+    button.disabled = true;
+    try {
+      const res = await api('/api/auth/profile', {
+        method: 'PUT',
+        body: { displayName, goal, focusAreas: state.profileDraft.focusAreas, accent: state.profileDraft.accent, theme: state.profileDraft.theme, completeOnboarding: true },
+      });
+      state.session = res;
+      applyAppearance(res.profile);
+      applyFocusAreas();
+      updateHeader();
+      toast('Profil gespeichert.');
+      showTab('start');
+    } catch (err) {
+      errorNode.textContent = err instanceof Error ? err.message : 'Speichern hat nicht geklappt.';
+      errorNode.hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  // ---------- Dashboard-Grafiken ----------
+  function ringSvg(percent, size = 96, stroke = 10) {
+    const p = Math.max(0, Math.min(1, Number.isFinite(percent) ? percent : 0));
+    const r = (size - stroke) / 2;
+    const c = 2 * Math.PI * r;
+    const root = svg('svg', { viewBox: `0 0 ${size} ${size}`, class: `ring ${size < 70 ? 'ring-small' : ''}`, role: 'img', 'aria-label': `${Math.round(p * 100)} Prozent` });
+    root.append(svg('circle', { cx: size / 2, cy: size / 2, r, class: 'ring-track', 'stroke-width': stroke, fill: 'none' }));
+    root.append(svg('circle', { cx: size / 2, cy: size / 2, r, class: 'ring-fill', 'stroke-width': stroke, fill: 'none', 'stroke-dasharray': c.toFixed(1), 'stroke-dashoffset': (c * (1 - p)).toFixed(1), transform: `rotate(-90 ${size / 2} ${size / 2})` }));
+    root.append(svg('text', { x: size / 2, y: size / 2 + 1, 'text-anchor': 'middle', 'dominant-baseline': 'middle', class: 'ring-value' }, `${Math.round(p * 100)}%`));
+    return root;
+  }
+
+  function ringStat(percent, label, caption) {
+    return el('div', { class: 'ring-stat' }, ringSvg(percent), el('div', { class: 'ring-caption' }, el('strong', { text: label }), el('span', { class: 'muted small', text: caption })));
+  }
+
+  function lineChart(entries) {
+    if (!entries || entries.length === 0) {
+      return el('p', { class: 'muted small', text: 'Noch keine Check-ins. Trage heute deine Stimmung ein – dann erscheint hier dein Verlauf.' });
+    }
+    const width = 320, height = 150, left = 24, right = 10, top = 14, bottom = 24;
+    const innerW = width - left - right, innerH = height - top - bottom;
+    const n = entries.length;
+    const x = (i) => (n === 1 ? left + innerW / 2 : left + (innerW * i) / (n - 1));
+    const y = (v) => top + innerH * (1 - (Math.max(1, Math.min(5, v)) - 1) / 4);
+    const root = svg('svg', { viewBox: `0 0 ${width} ${height}`, class: 'line-chart', role: 'img', 'aria-label': 'Stimmung und Energie im Verlauf' });
+    for (const level of [1, 3, 5]) {
+      root.append(svg('line', { x1: left, y1: y(level), x2: width - right, y2: y(level), class: 'line-grid' }));
+      root.append(svg('text', { x: left - 6, y: y(level) + 3, 'text-anchor': 'end', class: 'line-axis-label' }, String(level)));
+    }
+    const series = [{ key: 'mood', cls: 'line-mood', name: 'Stimmung' }, { key: 'energy', cls: 'line-energy', name: 'Energie' }];
+    for (const item of series) {
+      const points = entries.map((entry, i) => ({ x: x(i), y: y(entry[item.key]), v: entry[item.key], date: entry.date }));
+      if (points.length > 1) root.append(svg('polyline', { points: points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '), class: `line-path ${item.cls}`, fill: 'none' }));
+      points.forEach((point) => {
+        const dot = svg('circle', { cx: point.x, cy: point.y, r: 3, class: `line-dot ${item.cls}` });
+        dot.append(svg('title', {}, `${fmtDateShort(point.date)} · ${item.name} ${point.v}/5`));
+        root.append(dot);
+      });
+    }
+    root.append(svg('text', { x: left, y: height - 6, class: 'line-axis-label', 'text-anchor': 'start' }, fmtDateShort(entries[0].date)));
+    if (n > 1) root.append(svg('text', { x: width - right, y: height - 6, class: 'line-axis-label', 'text-anchor': 'end' }, fmtDateShort(entries[entries.length - 1].date)));
+    return el('div', {}, el('div', { class: 'chart-legend' }, el('span', { class: 'legend-mood' }, '● Stimmung'), el('span', { class: 'legend-energy' }, '● Energie')), root);
+  }
+
+  async function loadStart() {
+    const today = todayStr();
+    try {
+      const [day, week, mental, aiStatus] = await Promise.all([
+        api(`/api/day/${today}`),
+        api(`/api/week/${mondayOf(today)}`),
+        hasFocus('checkin') ? api('/api/mental?days=14') : Promise.resolve(null),
+        hasFocus('ai') ? api('/api/ai/status').catch(() => null) : Promise.resolve(null),
+      ]);
+      renderStart(day, week, mental, aiStatus);
+    } catch (err) { showError(err); }
+  }
+
+  function renderStart(day, week, mental, aiStatus) {
+    const today = todayStr();
+    const profile = state.session.profile;
+    const name = profile.displayName || state.session.user.username;
+    const summary = week.days.find((entry) => entry.date === today) || { tasksDone: 0, tasksTotal: 0, habitsDone: 0, habitsTotal: 0, sleepMinutes: null, steps: null, waterMl: null, activeMinutes: null, restingHr: null, weightKg: null, mood: null, energy: null, stress: null };
+
+    const hero = clear($('start-hero'));
+    hero.append(el('span', { class: 'hero-ring', 'aria-hidden': 'true' }));
+    const content = el('div', { class: 'hero-content' });
+    content.append(el('p', { class: 'hero-date', text: fmtLongDate(new Date()) }));
+    content.append(el('h2', { class: 'hero-title', text: `${greetingFor()}, ${name}!` }));
+    content.append(el('p', { class: 'hero-goal', text: profile.goal ? `🎯 ${profile.goal}` : 'Dein Tag. Dein Tempo. Dein Plan.' }));
+    const focusModules = MODULES.filter((module) => hasFocus(module.key));
+    if (focusModules.length > 0) {
+      content.append(el('div', { class: 'hero-chips' }, focusModules.map((module) => el('span', { class: 'hero-chip', text: `${module.icon} ${module.label}` }))));
+    }
+    const heroStats = [];
+    if (hasFocus('tasks')) heroStats.push(`✅ ${summary.tasksDone}/${summary.tasksTotal} Aufgaben`);
+    if (hasFocus('habits')) heroStats.push(`🔁 ${summary.habitsDone}/${summary.habitsTotal} Boxen`);
+    if (hasFocus('sleep') && summary.sleepMinutes != null) heroStats.push(`🌙 ${fmtDuration(summary.sleepMinutes)} Schlaf`);
+    if (hasFocus('health')) {
+      if (summary.steps != null) heroStats.push(`👟 ${fmtNum(summary.steps, 0)} Schritte`);
+      if (summary.waterMl != null) heroStats.push(`💧 ${fmtLiters(summary.waterMl)} Wasser`);
+    }
+    if (hasFocus('checkin') && summary.mood != null) heroStats.push(`💚 Stimmung ${summary.mood}/5`);
+    if (heroStats.length > 0) content.append(el('div', { class: 'hero-stats' }, heroStats.map((text) => el('span', { class: 'hero-stat', text }))));
+    const emptyData = day.tasks.length === 0 && day.habits.length === 0 && week.habits.length === 0 &&
+      !week.days.some((entry) => entry.sleepMinutes != null || entry.steps != null || entry.waterMl != null) &&
+      !(mental && mental.entries && mental.entries.length);
+    if (emptyData) content.append(el('p', { class: 'hero-hint', text: 'Tipp: Lege im Tab „Tag“ deine erste Aufgabe an oder mache einen Check-in.' }));
+    hero.append(content);
+
+    const showToday = hasFocus('tasks') || hasFocus('habits');
+    $('start-card-today').hidden = !showToday;
+    $('start-card-tasks').hidden = !hasFocus('tasks');
+    $('start-card-sleep').hidden = !hasFocus('sleep');
+    $('start-card-health').hidden = !hasFocus('health');
+    $('start-card-mood').hidden = !hasFocus('checkin');
+    $('start-card-habits').hidden = !hasFocus('habits');
+    $('start-card-ai').hidden = !hasFocus('ai');
+
+    if (showToday) {
+      const wrap = clear($('start-today'));
+      const rings = el('div', { class: 'ring-row' });
+      if (hasFocus('tasks')) rings.append(ringStat(summary.tasksTotal > 0 ? summary.tasksDone / summary.tasksTotal : 0, 'Aufgaben', `${summary.tasksDone} von ${summary.tasksTotal} erledigt`));
+      if (hasFocus('habits')) rings.append(ringStat(summary.habitsTotal > 0 ? summary.habitsDone / summary.habitsTotal : 0, 'Tages-Boxen', `${summary.habitsDone} von ${summary.habitsTotal} erledigt`));
+      wrap.append(rings);
+      if (hasFocus('tasks')) {
+        const openTasks = day.tasks.filter((task) => !task.done);
+        if (day.tasks.length === 0) wrap.append(el('p', { class: 'muted small', text: 'Heute sind noch keine Aufgaben eingetragen.' }));
+        else if (openTasks.length === 0) wrap.append(el('p', { class: 'done-note', text: '🎉 Alle Aufgaben für heute erledigt.' }));
+        else wrap.append(el('ul', { class: 'mini-list' }, openTasks.slice(0, 5).map((task) => el('li', {}, el('span', { class: 'mini-dot', 'aria-hidden': 'true' }), el('span', { text: task.title })))));
+      }
+      if (hasFocus('habits') && day.habits.length > 0) {
+        const openHabits = day.habits.filter((habit) => !habit.done);
+        wrap.append(el('div', { class: 'chips' }, openHabits.length === 0 ? el('span', { class: 'chip ok-chip', text: 'Alle Boxen erledigt' }) : openHabits.map((habit) => el('span', { class: 'chip', text: `○ ${habit.name}` }))));
+      }
+      wrap.append(el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn ghost small-btn', onclick: () => showTab('day') }, 'Zum Tag →')));
+    }
+
+    if (hasFocus('tasks')) {
+      const tasksDone = week.days.reduce((sum, entry) => sum + entry.tasksDone, 0);
+      const tasksTotal = week.days.reduce((sum, entry) => sum + entry.tasksTotal, 0);
+      clear($('start-tasks-chart'), barChart(week.days.map((entry) => entry.tasksDone), (value) => `${value}`, 'Erledigte Aufgaben pro Tag'));
+      $('start-tasks-chart').append(el('p', { class: 'chart-note muted small', text: `Diese Woche: ${tasksDone} von ${tasksTotal} Aufgaben erledigt.` }));
+    }
+
+    if (hasFocus('sleep')) {
+      clear($('start-sleep-chart'), barChart(week.days.map((entry) => entry.sleepMinutes), fmtCompact, 'Schlaf pro Nacht in Stunden und Minuten'));
+      $('start-sleep-chart').append(el('p', { class: 'chart-note muted small', text: week.averages.avgSleepMinutes == null ? 'Noch keine Schlafdaten in dieser Woche.' : `Ø Schlaf diese Woche: ${fmtDuration(week.averages.avgSleepMinutes)}` }));
+    }
+
+    if (hasFocus('health')) {
+      const wrap = clear($('start-health'));
+      wrap.append(el('p', { class: 'chart-label', text: `Schritte · gesamt ${fmtNum(week.averages.stepsTotal, 0)}` }), barChart(week.days.map((entry) => entry.steps ?? null), fmtK, 'Schritte pro Tag'));
+      wrap.append(el('p', { class: 'chart-label', text: `Wasser · gesamt ${fmtLiters(week.averages.waterMlTotal)}` }), barChart(week.days.map((entry) => entry.waterMl ?? null), fmtLiters, 'Wasser pro Tag'));
+    }
+
+    if (hasFocus('checkin')) {
+      clear($('start-mood-chart'), lineChart(mental ? mental.entries : []));
+    }
+
+    if (hasFocus('habits')) {
+      const wrap = clear($('start-habits'));
+      if (!week.habits.length) {
+        wrap.append(el('p', { class: 'muted small', text: 'Noch keine Tages-Boxen angelegt.' }));
+      } else {
+        const list = el('div', { class: 'habit-rings' }, week.habits.slice(0, 6).map((habit) => el('div', { class: 'habit-ring-row' },
+          ringSvg(habit.doneThisWeek / 7, 58, 6),
+          el('div', { class: 'habit-ring-meta' },
+            el('strong', { text: habit.name }),
+            el('span', { class: 'muted small', text: habit.currentStreak > 0 ? `🔥 ${habit.currentStreak} ${habit.currentStreak === 1 ? 'Tag' : 'Tage'} Streak · ${habit.doneThisWeek}/7 diese Woche` : `${habit.doneThisWeek}/7 diese Woche` })))));
+        wrap.append(list);
+        if (week.habits.length > 6) wrap.append(el('p', { class: 'muted small', text: `+ ${week.habits.length - 6} weitere Boxen` }));
+      }
+    }
+
+    if (hasFocus('ai')) {
+      $('start-ai-status').textContent = aiStatus ? (aiStatus.available ? `Bereit · ${aiStatus.model}` : (aiStatus.message || 'Nicht verfügbar')) : 'Status wird beim Öffnen geprüft.';
+    }
+  }
 
   // ---------- TAG ----------
   async function loadDay() {
@@ -324,16 +920,17 @@
     const avg = week.averages;
     const tasksDone = days.reduce((sum, day) => sum + day.tasksDone, 0);
     const tasksTotal = days.reduce((sum, day) => sum + day.tasksTotal, 0);
-    clear($('week-tiles'),
-      tile('Ø Schlaf', fmtDuration(avg.avgSleepMinutes)),
-      tile('Ø Stimmung', fmtNum(avg.avgMood, 1)),
-      tile('Ø Energie', fmtNum(avg.avgEnergy, 1)),
-      tile('Aufgaben', `${tasksDone}/${tasksTotal}`),
-      tile('Schritte gesamt', fmtNum(avg.stepsTotal, 0)),
-      tile('Wasser gesamt', fmtLiters(avg.waterMlTotal)),
-      tile('Bewegung gesamt', `${fmtNum(avg.activeMinutesTotal, 0)} min`),
-      tile('Ø Ruhepuls', avg.avgRestingHr == null ? '–' : `${fmtNum(avg.avgRestingHr, 0)} /min`),
-      tile('Ø Gewicht', avg.avgWeightKg == null ? '–' : `${fmtNum(avg.avgWeightKg, 1)} kg`));
+    const tiles = [];
+    if (hasFocus('tasks')) tiles.push(tile('Aufgaben', `${tasksDone}/${tasksTotal}`));
+    if (hasFocus('sleep')) tiles.push(tile('Ø Schlaf', fmtDuration(avg.avgSleepMinutes)));
+    if (hasFocus('checkin')) {
+      tiles.push(tile('Ø Stimmung', fmtNum(avg.avgMood, 1)), tile('Ø Energie', fmtNum(avg.avgEnergy, 1)));
+    }
+    if (hasFocus('health')) {
+      tiles.push(tile('Schritte gesamt', fmtNum(avg.stepsTotal, 0)), tile('Wasser gesamt', fmtLiters(avg.waterMlTotal)), tile('Bewegung gesamt', `${fmtNum(avg.activeMinutesTotal, 0)} min`), tile('Ø Ruhepuls', avg.avgRestingHr == null ? '–' : `${fmtNum(avg.avgRestingHr, 0)} /min`), tile('Ø Gewicht', avg.avgWeightKg == null ? '–' : `${fmtNum(avg.avgWeightKg, 1)} kg`));
+    }
+    clear($('week-tiles'), tiles);
+    $('week-tiles').hidden = tiles.length === 0;
 
     // Boxen-Matrix
     const table = clear($('habit-matrix'));
@@ -467,6 +1064,10 @@
       statusNode.className = 'ai-status error small';
     }
     setAiBusy(state.ai.busy);
+    if (state.ai.available && state.ai.pendingBriefing && state.tab === 'ai') {
+      state.ai.pendingBriefing = false;
+      askAi(BRIEFING_PROMPT);
+    }
   }
 
   function resetAiConversation(notify = false) {
@@ -531,20 +1132,46 @@
   // ---------- Navigation ----------
   function showTab(tab) {
     state.tab = tab;
-    for (const name of ['day', 'week', 'mental', 'ai', 'setup']) {
-      $(`view-${name}`).hidden = name !== tab;
-      $(`tab-${name}`).classList.toggle('active', name === tab);
+    for (const name of ['start', 'day', 'week', 'mental', 'ai', 'setup', 'profile']) {
+      const view = $(`view-${name}`);
+      if (view) view.hidden = name !== tab;
+      const button = $(`tab-${name}`);
+      if (button) button.classList.toggle('active', name === tab);
     }
-    if (tab === 'day') loadDay();
+    if (tab === 'start') loadStart();
+    else if (tab === 'day') loadDay();
     else if (tab === 'week') loadWeek();
     else if (tab === 'mental') loadMental();
     else if (tab === 'ai') loadAiStatus();
+    else if (tab === 'profile') renderProfile();
     else { $('sleep-date').value = state.day; }
+    window.scrollTo(0, 0);
   }
 
   function bindEvents() {
     document.querySelectorAll('.tabbar button').forEach((button) => {
       button.addEventListener('click', () => showTab(button.dataset.tab));
+    });
+
+    // Anmeldung
+    $('auth-form').addEventListener('submit', submitAuth);
+    $('auth-toggle').addEventListener('click', toggleAuthMode);
+    $('onboarding-logout').addEventListener('click', () => { logout(); });
+
+    // Profil / Shell
+    $('profile-btn').addEventListener('click', () => showTab('profile'));
+    $('profile-form').addEventListener('submit', saveProfile);
+    $('profile-back').addEventListener('click', () => showTab('start'));
+    $('profile-logout').addEventListener('click', () => { logout(); });
+    $('day-focus-edit').addEventListener('click', () => showTab('profile'));
+
+    // Dashboard
+    $('start-ai-briefing').addEventListener('click', () => {
+      state.ai.date = todayStr();
+      state.ai.messages = [];
+      state.ai.pendingBriefing = true;
+      renderAiLog();
+      showTab('ai');
     });
 
     $('day-prev').addEventListener('click', () => { state.day = addDays(state.day, -1); loadDay(); });
@@ -614,8 +1241,8 @@
       input.value = '';
       askAi(text);
     });
-    $('ai-briefing').addEventListener('click', () => askAi('Erstelle ein kurzes Tages-Briefing für den gewählten Tag: Was steht an, was ist erledigt, und was sind 1 bis 3 konkrete nächste Schritte?'));
-    $('ai-week').addEventListener('click', () => askAi('Erstelle einen Wochen-Rückblick für die angezeigte Woche: Nenne Muster bei Schlaf, Aufgaben, Boxen und Stimmung und gib 1 bis 3 realistische Vorschläge für die nächste Woche.'));
+    $('ai-briefing').addEventListener('click', () => askAi(BRIEFING_PROMPT));
+    $('ai-week').addEventListener('click', () => askAi(WEEK_PROMPT));
     $('ai-clear').addEventListener('click', () => resetAiConversation(true));
     $('ai-refresh').addEventListener('click', () => loadAiStatus());
     $('ai-date').addEventListener('change', (event) => {
@@ -669,8 +1296,10 @@
     buildCheckinScales();
     initSetup();
     $('ai-date').value = state.ai.date;
+    initThemeWatcher();
+    applyDefaultAppearance();
     bindEvents();
-    loadDay();
+    bootSession();
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js').catch((err) => console.warn('Service Worker nicht registriert:', err));

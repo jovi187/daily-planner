@@ -11,3 +11,5 @@ public sealed record SleepImportRequest(string? Date, int? DurationMinutes, int?
 public sealed record HealthImportRequest(string? Date, int? Steps, int? WaterMl, int? ActiveMinutes, int? RestingHr, double? WeightKg, string? Source);
 public sealed record AiChatMessageRequest(string? Role, string? Content);
 public sealed record AiChatRequest(string? Date, IReadOnlyList<AiChatMessageRequest?>? Messages);
+public sealed record AuthRequest(string? Username, string? Password);
+public sealed record ProfileUpdateRequest(string? DisplayName, string? Goal, IReadOnlyList<string?>? FocusAreas, string? Accent, string? Theme, bool? CompleteOnboarding);
