@@ -1,6 +1,6 @@
 # daily-planner
 
-**Lokaler Daily Planner als mobile-first PWA: Tages-Aufgaben, abhakbare Tages-Boxen, Tag- und Wochenansicht, Mental-Health-Check-in sowie Apple-Watch-Schlafimport mit Health-Tracker (Schritte, Wasser, Bewegung, optional Ruhepuls und Gewicht).**
+**Lokaler Daily Planner als mobile-first PWA: Tages-Aufgaben, abhakbare Tages-Boxen, Tag- und Wochenansicht, Mental-Health-Check-in, Apple-Watch-Schlafimport mit Health-Tracker (Schritte, Wasser, Bewegung, optional Ruhepuls und Gewicht) sowie lokaler Life-Planner-KI über Ollama.**
 
 > **KI-Hinweis:** Bauart `KI-Agent-Workflow`. Idee, Aufgabenstellung, Prompt-Steuerung und Prüfung: Jonas Jovanovic. Code, Tests und Dokumentation: KI-generiert mit Freebuff und geprüft.
 
@@ -10,7 +10,7 @@ Persönliches Tracking- und Wohlfühl-Tagebuch – **kein Medizinprodukt**, kein
 
 ## Architektur in 4 Zeilen
 
-- `src/DailyPlanner.Core`: Modelle, Validierung, Apple-Health-XML-Parser (`AppleHealthXmlParser`), Auswertung (`PlannerStats`) und SQLite-Speicher (`PlannerStore`, `Microsoft.Data.Sqlite`).
+- `src/DailyPlanner.Core`: Modelle, Validierung, Apple-Health-XML-Parser (`AppleHealthXmlParser`), Auswertung (`PlannerStats`), KI-Coach (`AiCoach`: Prompt-Kontext, Eingabe-Validierung, Ollama-Client) und SQLite-Speicher (`PlannerStore`, `Microsoft.Data.Sqlite`).
 - `src/DailyPlanner.Api`: .NET 9 Minimal API mit REST-Endpunkten, Import-Token-Schutz und Ausliefern der PWA aus `wwwroot/`.
 - `wwwroot/`: reines HTML/CSS/JS ohne Build-Tool, ohne externe CDNs und ohne `innerHTML` mit Nutzereingaben; Manifest, Icons und Service Worker cachen nur die statische App-Shell, nie `/api/`-Antworten.
 - `tests/DailyPlanner.Core.Tests`: xUnit-Tests (Validierung, Token-Schutz, Upserts, XML-Aggregation mit Inline-XML, Wochen-Streaks/Durchschnitte, Demo-Seed).
@@ -20,17 +20,19 @@ Persönliches Tracking- und Wohlfühl-Tagebuch – **kein Medizinprodukt**, kein
 - **Tag:** Aufgaben hinzufügen, abhaken, löschen; Tages-Boxen (Habits) abhaken; Schlaf-Karte des Tages (Dauer, Phasen, Quelle); kompakte **Health-Karte** mit Schritten, Wasser inkl. `+250 ml`-Button, Bewegungsminuten, optional Ruhepuls und Gewicht (manuell speicherbar); Check-in mit Stimmung, Energie, Stress (je 1–5) und Notiz.
 - **Woche:** Mo–So-Matrix der Boxen mit Streak und Wochenzähler, Kennzahlen-Kacheln (Ø Schlaf, Ø Stimmung/Energie, Aufgaben, Schritte/Wasser/Bewegung gesamt, Ø Ruhepuls/Gewicht), SVG-Balkendiagramme für Schlaf, Schritte und Wasser, offene Aufgaben der Woche.
 - **Mental Health:** Check-in-Verlauf (30 Tage) und Vergleich Schlafdauer vs. Stimmung/Energie (Nächte unter bzw. ab dem eigenen Schlaf-Schnitt) – klar als persönliches Wohlfühl-Tagebuch gekennzeichnet.
+- **KI (lokal, optional):** Tab „KI“ mit Tages-Briefing, Wochen-Rückblick und freiem Chat. Der Server baut den Kontext aus Aufgaben, Tages-Boxen, Schlaf, Health, Check-in, Wochenwerten und 30-Tage-Vergleich aus Schlaf und Stimmung des gewählten Tages. Der Verlauf bleibt nur im Speicher der geöffneten Seite (die Oberfläche sendet höchstens 12 Nachrichten).
 - **Import/Setup:** Beispiel-JSON, Kurzanleitung iOS-Kurzbefehl, Upload für `export.xml` (mit Größenwarnung), manuelle Schlaf-Eingabe, JSON-Export aller Daten.
 - **Datenmodell (SQLite):** `tasks`, `habits`, `habit_logs`, `sleep_logs` (Upsert nach Datum + Quelle), `health_logs` (Datum, `steps`, `water_ml`, `active_minutes`, optional `resting_hr`, `weight_kg`, Quelle; Upsert nach Datum + Quelle), `checkins` (Upsert nach Datum).
 - **Health-Zusammenführung pro Tag:** Quellen werden feldweise gemischt (Priorität `manual` > `apple-watch` > `apple-health-xml`). So ergänzen sich z. B. Wasser aus manueller Eingabe und Schritte vom Kurzbefehl. Beim Schlaf wird pro Tag der zuletzt aktualisierte Eintrag angezeigt.
 
 ## Schnellstart (0 €, lokal, ohne Secrets im Repo)
 
-Voraussetzung: .NET 9 SDK.
+Voraussetzung: .NET 9 SDK. Für die lokale KI zusätzlich [Ollama](https://ollama.com) mit einem Modell – Standard ist `qwen3.5:4b` (`ollama pull qwen3.5:4b`). Ohne Ollama startet der Planer normal; der KI-Tab zeigt dann einen Hinweis samt Pull-Befehl.
 
 ```bash
 dotnet run --project src/DailyPlanner.Api -c Release
 # App: http://localhost:5180
+# KI (optional): Ollama muss lokal laufen, Standard http://localhost:11434
 ```
 
 - Die SQLite-Datei liegt standardmäßig unter `runtime-data/daily-planner.db` im Repo-Root (per `.gitignore` ausgeschlossen, niemals `data/`).
@@ -44,6 +46,8 @@ dotnet run --project src/DailyPlanner.Api -c Release
 | `DAILY_PLANNER_DATA_DIR` | Eigener Datenordner (statt `runtime-data/`). |
 | `DAILY_PLANNER_SEED_DEMO` | `1`/`true` füllt eine leere DB mit erfundenen Demo-Daten. |
 | `DAILY_PLANNER_MAX_XML_MB` | Upload-Limit für `export.xml` in MB (Standard 8, erlaubt 1–100). |
+| `DAILY_PLANNER_OLLAMA_URL` | URL der Ollama-Instanz für die KI (Standard `http://localhost:11434`). |
+| `DAILY_PLANNER_OLLAMA_MODEL` | Ollama-Modell für die KI (Standard `qwen3.5:4b`). |
 | `ASPNETCORE_URLS` | z. B. `http://0.0.0.0:5180` für Heim-WLAN-Zugriff. |
 
 ## Tests & Prüfung
@@ -53,13 +57,15 @@ dotnet build DailyPlanner.sln -c Release
 dotnet test DailyPlanner.sln -c Release
 ```
 
-Gemessen am 29.12.2026 (lokal, Windows, .NET SDK 9.0.304):
+Gemessen am 29.12.2026 und 01.01.2027 (lokal, Windows, .NET SDK 9.0.304, Ollama 0.40.26):
 
 - Release-Build: 0 Warnungen, 0 Fehler.
-- xUnit: **45/45 Tests grün** (Schlaf-/Health-JSON-Validierung, Token-Schutz 200/401/503, Duplikat-Upserts für Schlaf und Health, manuelle Health-Mischung, XML-Parsing inkl. Tages-Summierung Schritte/Ruhepuls und DTD-Abwehr, Wochen-Streaks/Durchschnitte/Summen, Mental-Trend, Export, Demo-Seed).
-- Live-API-Check per `curl` gegen temporäre DBs außerhalb des Repos: **74/74 Prüfungen grün** (CRUD, gültiger + doppelter Schlaf- und Health-Import, fehlender/falscher Token → 401, ohne konfiguriertes Token → 503, ungültiges JSON → 400, kleines XML inkl. doppeltem Upload und DTD → 400, zu großer Upload → 413, `manifest.webmanifest` mit `application/manifest+json`, SW und Icons je `200`, Export mit Download-Header); Temp-DBs danach gelöscht.
-- `node --check` für `app.js` und `sw.js`: OK. Keine externen URLs/CDNs, keine `innerHTML`/`eval`-Aufrufe im Frontend.
-- **Nicht geprüft (offen):** Browser-Klicktest der Oberfläche (kein Headless-Browser/Playwright vorhanden), echte iPhone-PWA-Installation, echter iOS-Kurzbefehl, echter Apple-Health-Export. UI-Optik und iPhone-Verhalten sind daher unbesehen.
+- xUnit: **59/59 Tests grün** – 45 Tests für Schlaf/Health, Token-Schutz, XML, Wochen-/Mental-Auswertung und Demo-Seed sowie 14 KI-Tests (Kontextaufbau inkl. Kürzung und fehlender Daten, Eingabe-Validierung, Ollama-Client mit Erfolg, fehlendem Modell, HTTP-Fehler, Zeitlimit und nicht erreichbarem Server, Statusprüfung, Einstellungen).
+- Live-API-Check per `curl` gegen temporäre DBs außerhalb des Repos (29.12.2026): **74/74 Prüfungen grün** (CRUD, Importe, Token-Schutz, XML inkl. DTD/413, PWA-Dateien, Export); Temp-DBs danach gelöscht.
+- KI-Livecheck am 01.01.2027 gegen Ollama mit Demo-Daten: Status `available:true` mit `qwen3.5:4b`; echte Chat-Antwort `200` (u. a. korrekt die offene Aufgabe „Wasserflasche auffüllen“ und die erledigte Aufgabe „20 Minuten spazieren“); fünf ungültige Anfragen (leere Liste, `system`-Rolle, falsches Datum, `assistant` als letzte Nachricht, leerer Text) → je `400`; nicht erreichbare Ollama-URL → Status `available:false`, Chat `503`; fehlendes Modell → Status `available:false` mit Pull-Hinweis, Chat `503`. Antwortzeit mit geladenem Modell ca. 1–8 s (`think=false`); Kaltstart nicht gemessen. `llama3.2:latest` verwechselte im Test Aufgaben und Boxen; deshalb ist `qwen3.5:4b` Standard (umschaltbar per Env).
+- Browser-Check (Chromium-Preview, Desktop-Breite) am 01.01.2027: KI-Tab zeigt „Bereit“ mit `qwen3.5:4b`; Tages-Briefing und freie Folgefrage liefern Antwortblasen in der Oberfläche; keine Konsolenfehler. Kein Test auf echtem iPhone.
+- `node --check` für `app.js` und `sw.js`: OK. Im Frontend keine externen URLs/CDNs, keine `innerHTML`/`eval`-Aufrufe; der Service Worker (`daily-planner-v2`) überspringt weiterhin alle `/api/`-Pfade.
+- **Nicht geprüft (offen):** echte iPhone-PWA-Installation, echter iOS-Kurzbefehl, echter Apple-Health-Export; KI mit anderen Modellen als `qwen3.5:4b` und `llama3.2:latest`; mobile Darstellung des neuen KI-Tabs. Die übrigen Ansichten wurden am 01.01.2027 nicht erneut durchgeklickt.
 
 ## REST-API (Auszug)
 
@@ -77,8 +83,10 @@ Gemessen am 29.12.2026 (lokal, Windows, .NET SDK 9.0.304):
 | `POST /api/health/import` 🔒 | Health-JSON (`date` + mindestens ein Wert) |
 | `POST /api/sleep/import-xml` 🔒 | `export.xml` hochladen (max. 8 MB, kein DTD/XXE) |
 | `GET /api/export` | Alle Daten als JSON-Download |
+| `GET /api/ai/status` | Prüft, ob Ollama erreichbar ist und das Modell vorliegt (`available`, `model`, `message`). |
+| `POST /api/ai/chat` | Lokale KI-Antwort: Body `{ "date": "YYYY-MM-DD", "messages": [{ "role": "user", "content": "..." }] }` (Rollen `user`/`assistant`, max. 20 Nachrichten, je max. 2000 Zeichen, gesamt 12000, letzte Nachricht von `user`); Antwort `{ answer, model, date }`. `503`, wenn Ollama oder Modell fehlt; `504` bei Zeitüberschreitung (150 s). |
 
-🔒 = `DAILY_PLANNER_IMPORT_TOKEN` nötig, als Header `X-Import-Token: <TOKEN>` oder `Authorization: Bearer <TOKEN>`. Ohne gesetzten Token: `503`; fehlend/falsch: `401`.
+🔒 = `DAILY_PLANNER_IMPORT_TOKEN` nötig, als Header `X-Import-Token: <TOKEN>` oder `Authorization: Bearer <TOKEN>`. Ohne gesetzten Token: `503`; fehlend/falsch: `401`. Die KI-Endpunkte brauchen keinen Token; wer die App per `ASPNETCORE_URLS=http://0.0.0.0:5180` im Heim-WLAN öffnet, macht auch die KI für Geräte im WLAN erreichbar.
 
 ### Beispiel-`curl` für den iOS-Kurzbefehl (Schlaf + Health)
 
@@ -108,7 +116,22 @@ curl -X POST http://localhost:5180/api/sleep/import-xml \
   --data-binary @export.xml
 ```
 
+KI (lokal, ohne Token; Ollama muss laufen):
+
+```bash
+curl -X POST http://localhost:5180/api/ai/chat \
+  -H "Content-Type: application/json" \
+  -d '{"date":"2026-12-29","messages":[{"role":"user","content":"Kurzes Tages-Briefing, bitte."}]}'
+```
+
 Pflicht beim Schlaf-JSON sind `date` (`YYYY-MM-DD`) und `durationMinutes` (1–1440); `source` ist optional (Standard `apple-watch`). Beim Health-JSON sind `date` und mindestens einer der Werte `steps` (0–200000), `waterMl` (0–10000), `activeMinutes` (0–1440), `restingHr` (20–250), `weightKg` (20–400) nötig.
+
+## Lokale Life-Planner-KI (Ollama)
+
+- Der Tab **KI** bietet Tages-Briefing, Wochen-Rückblick und freien Chat zum gewählten Tag. Der Server baut den Kontext aus Aufgaben, Tages-Boxen, Schlaf, Health, Check-in, Wochenwerten und dem 30-Tage-Vergleich aus Schlaf und Stimmung.
+- Antworten kommen ausschließlich von der lokalen Ollama-Instanz (Standard `http://localhost:11434`, Modell `qwen3.5:4b`). Keine Cloud, keine API-Schlüssel; der Gesprächsverlauf bleibt im Speicher der geöffneten Seite und wird nicht in der Datenbank gespeichert.
+- Modell wechseln: `ollama pull <modell>` und `DAILY_PLANNER_OLLAMA_MODEL=<modell>` setzen. Mit `DAILY_PLANNER_OLLAMA_URL` lässt sich eine andere Ollama-Adresse setzen – dorthin gehen dann die Planerdaten.
+- Grenzen: Kleine lokale Modelle können sich irren. Die KI ist ein Denkanstoß, kein Medizinprodukt und kein Ersatz für ärztlichen Rat; sie kann trotz Prompt gelegentlich Details verwechseln. Aufgaben, Status und Zahlen bitte in den Tages- und Wochenansichten gegenprüfen.
 
 ## Apple-Watch-Schlafimport per iOS-Kurzbefehl
 
@@ -149,6 +172,7 @@ Der Import ist idempotent: pro Datum + Quelle wird aktualisiert (Upsert), ein do
 ## Datenschutz
 
 - Alle Daten liegen ausschließlich in der lokalen SQLite-Datei (`runtime-data/daily-planner.db` bzw. `DAILY_PLANNER_DB_PATH`) – keine Cloud, kein Konto, keine Telemetrie, keine externen Schriften/CDNs.
+- Die lokale KI sendet den Planerkontext des gewählten Tages an die konfigurierte Ollama-Instanz (Standard `http://localhost:11434`). Nur wenn `DAILY_PLANNER_OLLAMA_URL` auf eine andere Adresse gesetzt wird, gehen diese Daten dorthin.
 - Demo-Daten sind **frei erfunden** und werden nur mit `DAILY_PLANNER_SEED_DEMO=1` in eine leere DB geschrieben.
 - Repository enthält keine Datenbank, keine echten Gesundheitsdaten, keine Tokens und keine `.env`-Datei.
 - Kein Medizinprodukt: Werte dienen nur der persönlichen Übersicht.

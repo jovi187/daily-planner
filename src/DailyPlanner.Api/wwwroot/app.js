@@ -110,6 +110,7 @@
     weekStart: mondayOf(todayStr()),
     selected: { mood: null, energy: null, stress: null },
     healthBaseline: {},
+    ai: { date: todayStr(), messages: [], busy: false, available: false },
   };
 
   // ---------- TAG ----------
@@ -417,6 +418,95 @@
     }
   }
 
+  // ---------- KI ----------
+  const AI_HISTORY_LIMIT = 12;
+
+  function aiBubble(role, text) {
+    return el('div', { class: `ai-msg ${role}` },
+      el('span', { class: 'ai-role', text: role === 'assistant' ? 'KI' : 'Du' }),
+      el('div', { class: 'ai-text', text }));
+  }
+
+  function renderAiLog() {
+    const log = clear($('ai-log'));
+    $('ai-empty').hidden = state.ai.messages.length > 0;
+    for (const message of state.ai.messages) log.append(aiBubble(message.role, message.content));
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function setAiBusy(busy) {
+    state.ai.busy = busy;
+    const blocked = busy || !state.ai.available;
+    $('ai-send').disabled = blocked;
+    $('ai-briefing').disabled = blocked;
+    $('ai-week').disabled = blocked;
+    $('ai-input').disabled = blocked;
+    $('ai-refresh').disabled = busy;
+    $('ai-note').textContent = busy ? 'Lokale KI denkt nach …' : '';
+  }
+
+  async function loadAiStatus() {
+    const statusNode = $('ai-status');
+    clear(statusNode, 'Prüfe lokale KI …');
+    statusNode.className = 'ai-status muted small';
+    state.ai.available = false;
+    setAiBusy(state.ai.busy);
+    try {
+      const status = await api('/api/ai/status');
+      clear(statusNode);
+      if (status.available) {
+        state.ai.available = true;
+        statusNode.className = 'ai-status ok small';
+        statusNode.append(el('strong', { text: 'Bereit' }), ` – Modell ${status.model || '–'} über Ollama auf diesem PC.`);
+      } else {
+        statusNode.className = 'ai-status error small';
+        statusNode.append(el('strong', { text: 'Nicht verfügbar' }), status.message ? ` – ${status.message}` : '.');
+      }
+    } catch (err) {
+      clear(statusNode, err instanceof Error ? err.message : 'KI-Status nicht erreichbar.');
+      statusNode.className = 'ai-status error small';
+    }
+    setAiBusy(state.ai.busy);
+  }
+
+  function resetAiConversation(notify = false) {
+    state.ai.messages = [];
+    renderAiLog();
+    if (notify) toast('Gespräch geleert.');
+  }
+
+  async function askAi(text) {
+    const content = text.trim();
+    if (!content || state.ai.busy) return;
+    if (!state.ai.available) { toast('Lokale KI ist nicht verfügbar. Prüfe Ollama und den Status.', true); return; }
+    if (content.length > 2000) { toast('Die Frage ist zu lang (maximal 2000 Zeichen).', true); return; }
+
+    state.ai.messages.push({ role: 'user', content });
+    let outgoing = state.ai.messages.slice(-AI_HISTORY_LIMIT);
+    if (outgoing[0] && outgoing[0].role !== 'user') outgoing = outgoing.slice(1);
+
+    setAiBusy(true);
+    renderAiLog();
+    const log = $('ai-log');
+    const pending = el('div', { class: 'ai-msg assistant pending', text: 'Denkt nach …' });
+    log.append(pending);
+    log.scrollTop = log.scrollHeight;
+
+    try {
+      const res = await api('/api/ai/chat', { method: 'POST', body: { date: state.ai.date, messages: outgoing } });
+      state.ai.messages.push({ role: 'assistant', content: res.answer });
+      pending.remove();
+      renderAiLog();
+    } catch (err) {
+      pending.classList.remove('pending');
+      pending.classList.add('error');
+      pending.textContent = err instanceof Error ? err.message : 'Die lokale KI hat nicht geantwortet.';
+      log.scrollTop = log.scrollHeight;
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   // ---------- SETUP ----------
   const SAMPLE_JSON = {
     date: '2026-12-29',
@@ -441,13 +531,14 @@
   // ---------- Navigation ----------
   function showTab(tab) {
     state.tab = tab;
-    for (const name of ['day', 'week', 'mental', 'setup']) {
+    for (const name of ['day', 'week', 'mental', 'ai', 'setup']) {
       $(`view-${name}`).hidden = name !== tab;
       $(`tab-${name}`).classList.toggle('active', name === tab);
     }
     if (tab === 'day') loadDay();
     else if (tab === 'week') loadWeek();
     else if (tab === 'mental') loadMental();
+    else if (tab === 'ai') loadAiStatus();
     else { $('sleep-date').value = state.day; }
   }
 
@@ -515,6 +606,24 @@
     $('week-next').addEventListener('click', () => { state.weekStart = addDays(state.weekStart, 7); loadWeek(); });
     $('week-current').addEventListener('click', () => { state.weekStart = mondayOf(todayStr()); loadWeek(); });
 
+    $('ai-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const input = $('ai-input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      askAi(text);
+    });
+    $('ai-briefing').addEventListener('click', () => askAi('Erstelle ein kurzes Tages-Briefing für den gewählten Tag: Was steht an, was ist erledigt, und was sind 1 bis 3 konkrete nächste Schritte?'));
+    $('ai-week').addEventListener('click', () => askAi('Erstelle einen Wochen-Rückblick für die angezeigte Woche: Nenne Muster bei Schlaf, Aufgaben, Boxen und Stimmung und gib 1 bis 3 realistische Vorschläge für die nächste Woche.'));
+    $('ai-clear').addEventListener('click', () => resetAiConversation(true));
+    $('ai-refresh').addEventListener('click', () => loadAiStatus());
+    $('ai-date').addEventListener('change', (event) => {
+      state.ai.date = event.target.value || todayStr();
+      state.ai.messages = [];
+      renderAiLog();
+    });
+
     $('xml-form').addEventListener('submit', async (event) => {
       event.preventDefault();
       const file = $('xml-file').files[0];
@@ -559,6 +668,7 @@
   function init() {
     buildCheckinScales();
     initSetup();
+    $('ai-date').value = state.ai.date;
     bindEvents();
     loadDay();
     if ('serviceWorker' in navigator) {

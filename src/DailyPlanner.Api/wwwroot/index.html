@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f766e">
-  <meta name="description" content="Lokaler Daily Planner: Aufgaben, Gewohnheiten, Schlaf- und Health-Tracking. Persönliches Tagebuch, kein Medizinprodukt.">
+  <meta name="description" content="Lokaler Daily Planner: Aufgaben, Gewohnheiten, Schlaf- und Health-Tracking sowie KI-Coach über Ollama. Persönliches Tagebuch, kein Medizinprodukt.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -145,6 +145,40 @@
       </section>
     </section>
 
+    <!-- KI -->
+    <section id="view-ai" class="view" hidden>
+      <p class="notice">Lokale Life-Planner-KI über Ollama: Deine Planer-Daten gehen nur an die Ollama-Instanz auf deinem PC – keine Cloud, kein Konto, kein API-Schlüssel. Persönlicher Coach, kein Medizinprodukt.</p>
+      <section class="card">
+        <h2>KI-Status</h2>
+        <div id="ai-status" class="ai-status muted small">Prüfe lokale KI …</div>
+        <button type="button" class="btn ghost" id="ai-refresh">Status neu prüfen</button>
+      </section>
+      <section class="card">
+        <h2>Life-Planner-KI</h2>
+        <p class="muted small">Fragt die lokale KI zu Aufgaben, Boxen, Schlaf, Health und Check-ins. Der Verlauf bleibt nur in dieser geöffneten Seite.</p>
+        <div class="ai-controls">
+          <label>Datum
+            <input type="date" id="ai-date" aria-label="Datum für die KI">
+          </label>
+          <div class="row ai-presets">
+            <button type="button" class="btn ghost" id="ai-briefing" disabled>Tages-Briefing</button>
+            <button type="button" class="btn ghost" id="ai-week" disabled>Wochen-Rückblick</button>
+            <button type="button" class="btn ghost" id="ai-clear">Neu</button>
+          </div>
+        </div>
+        <div id="ai-log" class="ai-log" aria-live="polite"></div>
+        <p id="ai-empty" class="muted small">Noch kein Gespräch. Starte mit einem Briefing oder stelle eine Frage.</p>
+        <form id="ai-form" class="ai-form">
+          <label class="block" for="ai-input">Frage an die lokale KI</label>
+          <textarea id="ai-input" rows="2" maxlength="1000" placeholder="z. B. Was soll ich heute zuerst machen?" disabled></textarea>
+          <div class="form-actions">
+            <button type="submit" class="btn primary" id="ai-send" disabled>Senden</button>
+            <span id="ai-note" class="muted small"></span>
+          </div>
+        </form>
+      </section>
+    </section>
+
     <!-- SETUP -->
     <section id="view-setup" class="view" hidden>
       <section class="card">
@@ -198,6 +232,7 @@
     <button type="button" data-tab="day" id="tab-day" class="active">Tag</button>
     <button type="button" data-tab="week" id="tab-week">Woche</button>
     <button type="button" data-tab="mental" id="tab-mental">Mental</button>
+    <button type="button" data-tab="ai" id="tab-ai">KI</button>
     <button type="button" data-tab="setup" id="tab-setup">Import</button>
   </nav>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

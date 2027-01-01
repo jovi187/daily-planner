@@ -9,3 +9,5 @@ public sealed record HealthManualRequest(int? Steps, int? WaterMl, int? ActiveMi
 public sealed record SleepManualRequest(string? Date, int? DurationMinutes, int? AwakeMinutes, int? CoreMinutes, int? RemMinutes, int? DeepMinutes);
 public sealed record SleepImportRequest(string? Date, int? DurationMinutes, int? AwakeMinutes, int? CoreMinutes, int? RemMinutes, int? DeepMinutes, string? Source, int? Steps, int? WaterMl, int? ActiveMinutes, int? RestingHr, double? WeightKg);
 public sealed record HealthImportRequest(string? Date, int? Steps, int? WaterMl, int? ActiveMinutes, int? RestingHr, double? WeightKg, string? Source);
+public sealed record AiChatMessageRequest(string? Role, string? Content);
+public sealed record AiChatRequest(string? Date, IReadOnlyList<AiChatMessageRequest?>? Messages);

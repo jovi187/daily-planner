@@ -19,6 +19,14 @@ var maxXmlBytes = maxXmlMb * 1024L * 1024L;
 var seedDemo = (Environment.GetEnvironmentVariable("DAILY_PLANNER_SEED_DEMO") ?? string.Empty).Trim().ToLowerInvariant() is "1" or "true" or "yes";
 if (seedDemo) store.SeedDemo(DateOnly.FromDateTime(DateTime.Now));
 
+var aiSettings = AiSettings.Resolve(
+    Environment.GetEnvironmentVariable("DAILY_PLANNER_OLLAMA_URL"),
+    Environment.GetEnvironmentVariable("DAILY_PLANNER_OLLAMA_MODEL"));
+builder.Services.AddSingleton(_ => new OllamaClient(
+    new HttpClient { Timeout = TimeSpan.FromSeconds(OllamaClient.ChatTimeoutSeconds) },
+    aiSettings.BaseUrl,
+    aiSettings.Model));
+
 var app = builder.Build();
 
 var contentTypes = new FileExtensionContentTypeProvider();
@@ -205,6 +213,37 @@ api.MapPost("/sleep/import-xml", async (HttpContext ctx, PlannerStore db) =>
         healthUpdated,
         skippedRecords = parsed.SkippedRecords,
     });
+});
+
+api.MapGet("/ai/status", async (OllamaClient ai, HttpContext ctx) =>
+    Results.Ok(await ai.GetStatusAsync(ctx.RequestAborted)));
+
+api.MapPost("/ai/chat", async (HttpContext ctx, AiChatRequest? req, PlannerStore db, OllamaClient ai) =>
+{
+    var today = DateOnly.FromDateTime(DateTime.Now);
+    var day = today;
+    if (req?.Date is not null && !ImportRules.TryParseDate(req.Date, out day)) return BadDate();
+
+    var rawMessages = req?.Messages?.Select(message => message is null
+        ? null
+        : new AiChatMessage(message.Role ?? string.Empty, message.Content ?? string.Empty)).ToList();
+    var validation = AiChatValidator.Validate(rawMessages);
+    if (validation.Error is not null) return Error(validation.Error);
+
+    var context = AiPromptBuilder.BuildContext(day, db.GetDay(day), db.GetWeek(day, today), db.GetMental(day, 30));
+    try
+    {
+        var answer = await ai.ChatAsync(AiPromptBuilder.SystemPrompt + "\n\n" + context, validation.Messages!, ctx.RequestAborted);
+        return Results.Ok(new { answer, model = ai.Model, date = ImportRules.FormatDate(day) });
+    }
+    catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested)
+    {
+        return Results.StatusCode(499);
+    }
+    catch (AiUnavailableException ex)
+    {
+        return Results.Json(new { error = ex.Message }, statusCode: ex.StatusCode);
+    }
 });
 
 api.MapGet("/export", (PlannerStore db) =>

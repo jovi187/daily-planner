@@ -209,6 +209,24 @@ input:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visib
 .history-head { display: flex; justify-content: space-between; gap: 8px; }
 .history-text { margin: 8px 0 0; font-size: 0.9rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.ai-status { margin-bottom: 8px; overflow-wrap: anywhere; }
+.ai-status.ok { color: #115e59; }
+.ai-status.error { color: var(--danger); }
+.ai-controls { display: flex; flex-direction: column; gap: 8px; }
+.ai-controls label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.ai-presets { margin-top: 2px; }
+.ai-log { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; margin: 12px 0 8px; padding: 2px; }
+.ai-log:empty { display: none; }
+.ai-msg { border-radius: 12px; padding: 8px 10px; border: 1px solid var(--line); }
+.ai-msg.user { background: #f8fafc; align-self: flex-end; max-width: 92%; }
+.ai-msg.assistant { background: #f0fdfa; border-color: #99f6e4; align-self: flex-start; max-width: 96%; }
+.ai-msg.pending { color: var(--muted); font-style: italic; }
+.ai-msg.error { border-color: #fecaca; background: #fef2f2; color: var(--danger); }
+.ai-role { display: block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.ai-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.92rem; }
+.ai-form { margin-top: 10px; }
+.ai-form textarea { min-height: 72px; }
+
 .code {
   background: #0f172a;
   color: #e2e8f0;
@@ -235,7 +253,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visib
   right: 0;
   bottom: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 4px;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   background: rgba(255, 255, 255, 0.96);
